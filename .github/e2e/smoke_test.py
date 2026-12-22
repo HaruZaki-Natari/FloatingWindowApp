@@ -798,6 +798,23 @@ def app_screens():
     record("app screens", find("home") is not None)
 
 
+@step("pin an app to the quick launch panel")
+def pin_app():
+    open_app()
+    x, y = center(bounds_of(scroll_until(f"app:{CLOCK}")))
+    swipe(x, y, x, y, 1200)
+    tap_node(wait_node(text="Pin to quick launch", timeout=10))
+    time.sleep(1.5)
+    key("KEYCODE_HOME")
+    time.sleep(1.5)
+    tap(*center(frame_of("FloatDeck:bubble")))
+    pinned = wait_node(text="Pinned", timeout=10)
+    screenshot("panel-pinned")
+    record("a pinned app shows in the quick launch panel", pinned is not None)
+    key("KEYCODE_BACK")
+    time.sleep(1.5)
+
+
 @step("system pop-up engine")
 def system_engine():
     shell("settings put global enable_freeform_support 1")
@@ -880,7 +897,7 @@ def main():
         install, start_shizuku, setup_engine, bubble_on, open_clock, touch_inside, type_inside,
         back_button, panel_second_app, scroll_inside, move_and_resize, minimize_restore, maximize,
         close_window, already_running, settings_full_screen, permission_prompt, rotate, app_exits,
-        chip_long_press, dismiss_bubble, quick_tile, app_screens,
+        chip_long_press, dismiss_bubble, quick_tile, app_screens, pin_app,
     ):
         run()
 
