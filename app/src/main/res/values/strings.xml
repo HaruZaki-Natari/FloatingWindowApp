@@ -33,6 +33,7 @@
     <string name="engine_name_system">System pop-up view</string>
     <string name="engine_name_bubbles">Android bubbles</string>
     <string name="engine_status_ready">Ready</string>
+    <string name="engine_hint_shizuku">For windows like the web ones, tap here and set up Shizuku</string>
     <string name="action_set_up">Set up</string>
     <string name="action_change">Change</string>
     <string name="pinned_title">Pinned</string>

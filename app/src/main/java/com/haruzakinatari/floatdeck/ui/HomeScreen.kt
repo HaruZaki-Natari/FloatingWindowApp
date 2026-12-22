@@ -420,6 +420,14 @@ private fun EngineRow(engine: Engine, onClick: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.engine_ready), style = MaterialTheme.typography.bodySmall, color = DeckColors.Muted)
                 Text(name, style = MaterialTheme.typography.titleSmall, color = DeckColors.OnSurface)
+                // Bubbles are Android's own; say how to get windows like the web ones.
+                if (engine == Engine.BUBBLES) {
+                    Text(
+                        stringResource(R.string.engine_hint_shizuku),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DeckColors.Accent,
+                    )
+                }
             }
             Box(
                 Modifier

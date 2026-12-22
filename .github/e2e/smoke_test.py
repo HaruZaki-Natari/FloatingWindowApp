@@ -23,7 +23,8 @@ TILE = f"{PKG}/.integration.BubbleTileService"
 OUT = "e2e-out"
 
 CLOCK = "com.google.android.deskclock"
-FILES = "com.google.android.documentsui"
+FILES = "com.google.android.documentsui"  # the second app; see install()
+HIDING = None  # an app that hides overlays, where this Android version has one to test with
 LABELS = {SETTINGS: "Settings", CAMERA: "Camera"}
 
 results = []
@@ -165,17 +166,36 @@ def hide_keyboard():
         time.sleep(1.2)
 
 
+QWERTY = ("qwertyuiop", "asdfghjkl", "zxcvbnm")
+QWERTY_ROWS = ((0.5, 75), (1, 134), (2, 193))  # first key's centre in tenths of the width, dp below the top
+
+
+def key_labels(node):
+    return {re.split(r"[,\s]", node.get(name, "").strip().lower())[0] for name in ("content-desc", "text")}
+
+
 def type_on_keyboard(word):
-    """Taps the on-screen keyboard like a person would."""
+    """Taps the on-screen keyboard like a person would. Returns how the keys were found, or None.
+
+    Some keyboard versions don't describe their keys to UiAutomation; tap where QWERTY has them then.
+    """
     keys = [n for n in display_nodes().get(0, []) if "inputmethod" in n.get("package", "")]
+    top, how = keyboard_top(), "key labels"
     for letter in word:
-        node = next((n for n in keys if n.get("content-desc", "").lower() == letter), None)
-        if node is None:
-            log(f"no key for {letter!r}")
-            return False
-        tap_node(node)
+        node = next((n for n in keys if letter in key_labels(n)), None)
+        if node is not None:
+            tap_node(node)
+        elif top is not None:
+            row = next(i for i, letters in enumerate(QWERTY) if letter in letters)
+            first, down = QWERTY_ROWS[row]
+            tap(int(SCREEN[0] * (first + QWERTY[row].index(letter)) / 10), top + dp(down))
+            how = "QWERTY layout"
+        else:
+            return None
         time.sleep(0.5)
-    return True
+    if how != "key labels":
+        save("keyboard-nodes.txt", "\n".join(str(n.attrib) for n in keys))
+    return how
 
 
 def scroll_until(resource_id, attempts=6):
@@ -414,7 +434,7 @@ def step(name):
 
 @step("install and grant permissions")
 def install():
-    global CLOCK, FILES
+    global CLOCK, FILES, HIDING
     adb("install", "-r", "app.apk", timeout=240)
     adb("install", "-r", "shizuku.apk", timeout=240)
     shell(f"appops set {PKG} SYSTEM_ALERT_WINDOW allow", check=True)
@@ -429,6 +449,10 @@ def install():
         FILES = "com.android.documentsui"
     LABELS[CLOCK] = "Clock"
     LABELS[FILES] = "Files"
+    if int(shell("getprop ro.build.version.sdk").strip()) >= 36:
+        # Files hides overlays from Android 16, so another app has to be the second window there.
+        HIDING, FILES = FILES, SHIZUKU
+        LABELS[FILES] = "Shizuku"
     # Enough files in Downloads, which Files opens on, to have something to scroll.
     shell("for i in $(seq 10 49); do echo $i > /sdcard/Download/scroll-$i.txt; done")
     record("install and grant permissions", True)
@@ -531,11 +555,14 @@ def type_inside():
     top = keyboard_top()
     card = card_of(CLOCK)
     record("window moves out of the keyboard's way", top is not None and card[3] <= top + dp(2), f"keyboard={top} card={card}")
-    typed = type_on_keyboard("tokyo")
+    how = type_on_keyboard("tokyo")
     time.sleep(2)
     screenshot("window-keyboard")
     texts = [n.get("text", "") for n in display_nodes().get(display, [])]
-    record("typing on the keyboard reaches the floating app", typed and any("tokyo" in t.lower() for t in texts))
+    arrived = how is not None and any("tokyo" in t.lower() for t in texts)
+    if not arrived:
+        save("windows-keyboard.txt", shell("dumpsys window windows"))
+    record("typing on the keyboard reaches the floating app", arrived, f"keys found by {how}")
     save("input-method.txt", shell("dumpsys input_method"))
 
 
@@ -572,8 +599,11 @@ def scroll_inside():
     display = virtual_display(FILES)
 
     def names():
-        return [n.get("text") for n in display_nodes().get(display, []) if n.get("text", "").startswith("scroll-")]
+        return [(n.get("text"), n.get("bounds")) for n in display_nodes().get(display, []) if n.get("text")]
 
+    if HIDING and not any(n.get("scrollable") == "true" for n in display_nodes().get(display, [])):
+        record("swiping scrolls inside the window", True, "skipped: this app has nothing to scroll")
+        return
     before = names()
     left, top, right, bottom = card_of(FILES)
     x = (left + right) // 2
@@ -674,6 +704,23 @@ def settings_full_screen():
     time.sleep(1)
     screenshot("settings-left")
     record("bubble and windows are back after leaving Settings", back)
+
+
+@step("an app that hides overlays")
+def hiding_app():
+    if HIDING is None:
+        return
+    try:
+        open_from_panel(HIDING)
+        full = wait_for(lambda: task_of(HIDING) is not None and task_of(HIDING)[1] == 0
+                        and card_of(HIDING) is None, 20)
+        time.sleep(1)
+        screenshot("hiding-app-full-screen")
+        record("an app that hides overlays opens full screen", full, str(task_of(HIDING)))
+    finally:
+        key("KEYCODE_HOME")  # nothing of FloatDeck shows while that app is in front
+    back = wait_for(lambda: showing("FloatDeck:bubble") and window_showing(FILES), 10)
+    record("bubble and window are back after leaving it", back)
 
 
 @step("permission prompt inside a window")
@@ -893,7 +940,7 @@ def main():
     for run in (
         install, start_shizuku, setup_engine, bubble_on, open_clock, touch_inside, type_inside,
         back_button, panel_second_app, scroll_inside, move_and_resize, minimize_restore, maximize,
-        close_window, already_running, settings_full_screen, permission_prompt, rotate, app_exits,
+        close_window, already_running, settings_full_screen, hiding_app, permission_prompt, rotate, app_exits,
         chip_long_press, dismiss_bubble, quick_tile, app_screens, pin_app,
     ):
         run()
