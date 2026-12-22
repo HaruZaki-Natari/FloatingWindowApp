@@ -11,6 +11,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.widget.Toast
+import androidx.annotation.RequiresApi
 import com.haruzakinatari.floatdeck.MainActivity
 import com.haruzakinatari.floatdeck.R
 import com.haruzakinatari.floatdeck.engine.AppBubbles
@@ -63,6 +64,7 @@ class OpenBubbleActivity : Activity() {
         bubble(component)
     }
 
+    @RequiresApi(Build.VERSION_CODES.R)
     private fun bubble(component: ComponentName) {
         val since = System.currentTimeMillis()
         try {
@@ -80,6 +82,7 @@ class OpenBubbleActivity : Activity() {
      * just never appears. Stay until it does, and if it hasn't by the deadline, open the app the
      * ordinary way.
      */
+    @RequiresApi(Build.VERSION_CODES.R)
     private fun awaitBubble(component: ComponentName, since: Long, deadline: Long) {
         when {
             AppBubbles.hasBubbled(this, component, since) ->
@@ -94,6 +97,7 @@ class OpenBubbleActivity : Activity() {
      * On Android 14 and newer, an app that was already open can't move into a bubble: Android
      * closes the app and takes the new bubble away again. With the app closed, a second try works.
      */
+    @RequiresApi(Build.VERSION_CODES.R)
     private fun watchBubble(component: ComponentName, since: Long, until: Long) {
         when {
             !AppBubbles.hasBubbled(this, component, since) -> {
