@@ -44,6 +44,16 @@ class WindowGeometryTest {
     }
 
     @Test
+    fun turnedScreenShowsTheWholeWindow() {
+        // A window placed in portrait, after the screen turned to landscape.
+        val turned = WindowGeometry.fitOnScreen(Bounds(129, 434, 821, 954), 2400, 1017, topInset = 63)
+        assertEquals(Bounds(129, 63, 821, 954), turned)
+
+        val offRight = WindowGeometry.fitOnScreen(Bounds(2000, 10, 821, 954), 1080, 2337, topInset = 63)
+        assertEquals(Bounds(1080 - 821, 63, 821, 954), offRight)
+    }
+
+    @Test
     fun sizeIsLimitedToTheScreen() {
         assertEquals(400 to 500, WindowGeometry.clampSize(10, 10, 1080, 2400, 400, 500, 100))
         assertEquals(1080 to 2300, WindowGeometry.clampSize(9000, 9000, 1080, 2400, 400, 500, 100))

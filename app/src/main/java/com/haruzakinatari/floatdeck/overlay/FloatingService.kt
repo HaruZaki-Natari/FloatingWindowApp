@@ -23,6 +23,7 @@ import androidx.core.content.ContextCompat
 import com.haruzakinatari.floatdeck.FloatDeckApp
 import com.haruzakinatari.floatdeck.R
 import com.haruzakinatari.floatdeck.engine.WindowGeometry
+import com.haruzakinatari.floatdeck.shell.RootTask
 import com.haruzakinatari.floatdeck.floatDeck
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -228,7 +229,7 @@ class FloatingService : Service() {
 
     /**
      * Watches for what only the shell can see while windows are open: screens that make Android hide
-     * every overlay, and the on-screen keyboard.
+     * every overlay, the on-screen keyboard, and apps that have quit.
      */
     private fun watchScreen() {
         if (screenMonitor?.isActive == true) return
@@ -253,6 +254,11 @@ class FloatingService : Service() {
                         "keyboard" -> windows.values.forEach { it.onKeyboard(parts[1].toInt()) }
                     }
                 }
+                val tasks = withContext(Dispatchers.IO) {
+                    runCatching { shell.rootTasks().map { RootTask.decode(it) } }.getOrNull()
+                } ?: continue
+                // A copy, because a window may remove itself.
+                windows.values.toList().forEach { it.onTasks(tasks) }
             }
         }
     }

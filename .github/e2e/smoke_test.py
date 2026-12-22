@@ -530,6 +530,31 @@ def type_inside():
     save("input-method.txt", shell("dumpsys input_method"))
 
 
+@step("scroll inside the floating window")
+def scroll_inside():
+    display = virtual_display(CLOCK)
+
+    def texts():
+        return [n.get("text") for n in display_nodes().get(display, []) if n.get("text")]
+
+    # Swap the city name for one letter, which lists far more cities than fit in the window.
+    delete = next(n for n in display_nodes().get(0, [])
+                  if "inputmethod" in n.get("package", "") and n.get("content-desc", "").lower() == "delete")
+    for _ in "tokyo":
+        tap_node(delete)
+        time.sleep(0.4)
+    type_on_keyboard("a")
+    time.sleep(2.5)
+    before = texts()
+    left, top, right, bottom = card_of(CLOCK)
+    x = (left + right) // 2
+    swipe(x, top + (bottom - top) * 3 // 4, x, top + (bottom - top) // 3, 400)
+    time.sleep(2)
+    after = texts()
+    screenshot("window-scrolled")
+    record("swiping scrolls inside the window", len(before) > 3 and before != after, f"{before[1:4]} -> {after[1:4]}")
+
+
 @step("back button in the title bar")
 def back_button():
     display = virtual_display(CLOCK)
@@ -683,28 +708,41 @@ def permission_prompt():
 
 @step("rotate the screen")
 def rotate():
+    def cards_now():
+        return [card for card in (card_of(FILES), card_of(CAMERA), card_of(CLOCK)) if card]
+
     def windows_on_screen():
         width, height = screen_now()
-        cards = [card for card in (card_of(FILES), card_of(CAMERA), card_of(CLOCK)) if card]
-        fine = all(left < width - dp(48) and right > dp(48) and 0 <= top < height - dp(44) and bottom - top <= height
-                   for left, top, right, bottom in cards)
+        cards = cards_now()
+        fine = all(left >= 0 and top >= 0 and right <= width and bottom <= height for left, top, right, bottom in cards)
         return bool(cards) and fine, f"screen={(width, height)} windows={cards}"
 
     # The launcher stays in portrait, so rotate with an app in front that follows the sensor.
     open_app()
+    before = cards_now()
     shell("settings put system accelerometer_rotation 0")
     shell("settings put system user_rotation 1")
     time.sleep(4)
     screenshot("landscape")
     fine, detail = windows_on_screen()
     width, height = screen_now()
-    record("windows stay on screen in landscape", width > height and fine and not app_crashes(), detail)
+    record("windows stay fully on screen in landscape", width > height and fine and not app_crashes(), detail)
     shell("settings put system user_rotation 0")
     time.sleep(4)
     screenshot("portrait-again")
-    record("windows stay on screen back in portrait", *windows_on_screen())
+    after = cards_now()
+    record("windows return to their place in portrait", after == before, f"{before} -> {after}")
     key("KEYCODE_HOME")
     time.sleep(1.5)
+
+
+@step("window closes when its app exits")
+def app_exits():
+    if card_of(CAMERA) is None:
+        raise RuntimeError("no Camera window")
+    screenshot("before-app-exits")
+    shell(f"am force-stop {CAMERA}")
+    record("window closes when its app exits", wait_for(lambda: card_of(CAMERA) is None, 15))
 
 
 @step("long press a chip to close it")
@@ -763,6 +801,11 @@ def app_screens():
 def system_engine():
     shell("settings put global enable_freeform_support 1")
     shell("settings put global force_resizable_activities 1")
+    open_app()
+    tap_when_visible("settings")
+    time.sleep(1.5)
+    tap_node(scroll_until("start-on-boot"))
+    time.sleep(1.5)
     adb("reboot", check=False)
     adb("wait-for-device", timeout=300)
     booted = wait_for(lambda: shell("getprop sys.boot_completed").strip() == "1", 300, 3)
@@ -771,7 +814,7 @@ def system_engine():
     time.sleep(15)
     key("KEYCODE_WAKEUP")
     shell("wm dismiss-keyguard")
-    time.sleep(3)
+    record("bubble comes back after a reboot", wait_for(lambda: showing("FloatDeck:bubble"), 60))
     open_app()
     screenshot("after-reboot-home")
     tap_when_visible("settings")
@@ -811,9 +854,9 @@ def main():
 
     for run in (
         install, start_shizuku, setup_engine, bubble_on, open_clock, touch_inside, type_inside,
-        back_button, panel_second_app, move_and_resize, minimize_restore, maximize, close_window,
-        already_running, settings_full_screen, permission_prompt, rotate, chip_long_press,
-        dismiss_bubble, quick_tile, app_screens,
+        scroll_inside, back_button, panel_second_app, move_and_resize, minimize_restore, maximize,
+        close_window, already_running, settings_full_screen, permission_prompt, rotate, app_exits,
+        chip_long_press, dismiss_bubble, quick_tile, app_screens,
     ):
         run()
 

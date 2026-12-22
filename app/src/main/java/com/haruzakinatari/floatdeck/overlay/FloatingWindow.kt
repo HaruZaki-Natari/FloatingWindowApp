@@ -106,6 +106,14 @@ internal class FloatingWindow(
     private var movingTasks = false
     private var keyboardTop = 0
 
+    /** Whether the app has made it into the window, and for how many polls it has been missing since. */
+    private var appShown = false
+    private var missingPolls = 0
+
+    /** Where and how big the user wants the window. A turned screen only gets an adapted copy. */
+    private var chosen = initial
+    private var screen = windowManager.screenInfo(context)
+
     /** When the app was last started from scratch for this window, or 0. */
     private var startedAt = 0L
 
@@ -157,6 +165,8 @@ internal class FloatingWindow(
 
         root.addView(card, FrameLayout.LayoutParams(MATCH, MATCH))
 
+        // Where the display has nothing to show, show black instead of what is behind the window.
+        texture.isOpaque = false
         texture.surfaceTextureListener = textureListener
         texture.setOnTouchListener { view, event ->
             forwardTouch(view, event)
@@ -207,6 +217,7 @@ internal class FloatingWindow(
                     // Where the user puts it wins over where it was before the keyboard.
                     beforeKeyboard = null
                     moveTo(startX + dx, startY + dy)
+                    chosen = chosen.copy(x = params.x + shadow, y = params.y + shadow)
                 },
                 onEnd = { bar.post { bringToFront() } },
             ),
@@ -258,7 +269,12 @@ internal class FloatingWindow(
                     applyFit(1f)
                     previewResize(startWidth + dx, startHeight + dy)
                 },
-                onEnd = { dragged -> if (dragged) commitResize() },
+                onEnd = { dragged ->
+                    if (dragged) {
+                        commitResize()
+                        chosen = Bounds(params.x + shadow, params.y + shadow, cardWidth, cardHeight)
+                    }
+                },
             ),
         )
         return grip
@@ -401,16 +417,23 @@ internal class FloatingWindow(
         params.height = (cardHeight * scale).roundToInt() + shadow * 2
     }
 
+    /** Keeps the whole window on a turned screen, and puts it back when the screen turns back. */
     fun onScreenChanged() {
+        val now = windowManager.screenInfo(context)
+        if (now == screen) return
+        screen = now
         endKeyboardFit()
         keyboardTop = 0
-        val screen = windowManager.screenInfo(context)
-        val (w, h) = WindowGeometry.clampSize(cardWidth, cardHeight, screen.width, screen.height, minWidth, minHeight, screen.topInset)
+        val bottom = now.height - now.bottomInset
+        val (w, h) = WindowGeometry.clampSize(chosen.width, chosen.height, now.width, bottom, minWidth, minHeight, now.topInset)
         if (w != cardWidth || h != cardHeight) {
             previewResize(w, h)
             commitResize()
         }
-        moveTo(params.x, params.y)
+        val placed = WindowGeometry.fitOnScreen(Bounds(chosen.x, chosen.y, w, h), now.width, bottom, now.topInset)
+        params.x = placed.x - shadow
+        params.y = placed.y - shadow
+        update()
         chipParams?.let { positionChip(it) }
     }
 
@@ -566,6 +589,7 @@ internal class FloatingWindow(
                 // screen, restart the app inside the window.
                 if (adoptRunningTask() || startOnDisplay(restart = false) || startOnDisplay(restart = true)) {
                     status.visibility = View.GONE
+                    appShown = true
                 } else {
                     showFailure()
                 }
@@ -716,6 +740,17 @@ internal class FloatingWindow(
     }
 
     // endregion
+
+    /** Closes the window once its app has left it, for example because it quit or crashed. */
+    fun onTasks(tasks: List<RootTask>) {
+        val settled = appShown && !closed && !movingTasks && awaitingReturn == null && session?.isActive != true
+        if (!settled || tasks.any { it.displayId == displayId && it.topPackage.isNotEmpty() }) {
+            missingPolls = 0
+        } else if (++missingPolls == MISSING_POLLS) {
+            Log.i(TAG, "${app.packageName} is gone from display $displayId")
+            close()
+        }
+    }
 
     // region screens that hide overlays
 
@@ -880,6 +915,7 @@ internal class FloatingWindow(
         const val MIN_FIT = 0.25f
         const val PERMISSION_CONTROLLER = ".permissioncontroller"
         const val FIRST_RUN_MS = 10_000L
+        const val MISSING_POLLS = 3
         const val LAUNCH_POLLS = 8
         const val LAUNCH_POLL_MS = 400L
         const val RETURN_POLL_MS = 700L

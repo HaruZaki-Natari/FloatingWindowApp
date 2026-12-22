@@ -52,6 +52,12 @@ object WindowGeometry {
         return bounds.copy(x = bounds.x.coerceIn(minX, maxX), y = bounds.y.coerceIn(topInset, maxY))
     }
 
+    /** Moves a window entirely onto the screen, as far as its size allows. */
+    fun fitOnScreen(bounds: Bounds, screenWidth: Int, screenHeight: Int, topInset: Int): Bounds = bounds.copy(
+        x = bounds.x.coerceIn(0, max(0, screenWidth - bounds.width)),
+        y = bounds.y.coerceIn(topInset, max(topInset, screenHeight - bounds.height)),
+    )
+
     fun clampSize(
         width: Int,
         height: Int,

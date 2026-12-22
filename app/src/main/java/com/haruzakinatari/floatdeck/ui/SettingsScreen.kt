@@ -145,6 +145,7 @@ fun SettingsScreen(deck: FloatDeckApp, onBack: () -> Unit, onOpenEngine: () -> U
                 Switch(
                     checked = settings.startOnBoot,
                     onCheckedChange = { value -> update { it.copy(startOnBoot = value) } },
+                    modifier = Modifier.testTag("start-on-boot"),
                 )
             }
         }
