@@ -1,0 +1,15 @@
+.gradle/
+build/
+out/
+local.properties
+*.iml
+.idea/
+captures/
+.kotlin/
+*.apk
+*.aab
+__pycache__/
+# Private signing keys never go into Git (the shared project key in /keystore is the only exception).
+*.jks
+*.keystore
+private-signing/
