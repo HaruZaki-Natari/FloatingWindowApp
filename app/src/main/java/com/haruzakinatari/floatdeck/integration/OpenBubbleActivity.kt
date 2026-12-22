@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.widget.Toast
 import com.haruzakinatari.floatdeck.MainActivity
@@ -66,23 +67,20 @@ class OpenBubbleActivity : Activity() {
             openNormally(component)
             return
         }
-        confirm(component, since, attempt = 0)
+        awaitBubble(component, since, deadline = SystemClock.uptimeMillis() + DECISION_TIMEOUT_MS)
     }
 
     /**
-     * Android silently turns down some apps (those that can't be resized, for one). Stay until it
-     * has decided, so that such an app can still be opened the ordinary way.
+     * Android silently turns down some apps (those that can't be resized, for one): their bubble
+     * just never appears. Stay until it does, and if it hasn't by the deadline, open the app the
+     * ordinary way.
      */
-    private fun confirm(component: ComponentName, since: Long, attempt: Int) {
-        when (AppBubbles.becameBubble(this, component, since)) {
-            true -> finish()
-            false -> openNormally(component)
-            null ->
-                if (attempt < CONFIRM_ATTEMPTS) {
-                    handler.postDelayed({ confirm(component, since, attempt + 1) }, CONFIRM_INTERVAL_MS)
-                } else {
-                    openNormally(component)
-                }
+    private fun awaitBubble(component: ComponentName, since: Long, deadline: Long) {
+        when {
+            AppBubbles.hasBubbled(this, component, since) -> finish()
+            SystemClock.uptimeMillis() < deadline ->
+                handler.postDelayed({ awaitBubble(component, since, deadline) }, CHECK_INTERVAL_MS)
+            else -> openNormally(component)
         }
     }
 
@@ -96,8 +94,9 @@ class OpenBubbleActivity : Activity() {
     companion object {
         private const val EXTRA_APP = "app"
         private const val FOCUS_TIMEOUT_MS = 700L
-        private const val CONFIRM_INTERVAL_MS = 30L
-        private const val CONFIRM_ATTEMPTS = 60
+        private const val CHECK_INTERVAL_MS = 50L
+        /** Android normally decides within a few hundred milliseconds. */
+        private const val DECISION_TIMEOUT_MS = 1_500L
 
         fun intent(context: Context, component: ComponentName): Intent =
             Intent(context, OpenBubbleActivity::class.java)

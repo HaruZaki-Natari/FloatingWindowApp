@@ -138,9 +138,12 @@ object AppBubbles {
         notifications(context).notify(id, NOTIFICATION_ID, notification)
     }
 
-    /** Whether the notification posted after [since] became a bubble; `null` until it is listed. */
-    fun becameBubble(context: Context, component: ComponentName, since: Long): Boolean? =
-        posted(context, component)?.takeIf { it.postTime >= since }?.isBubble()
+    /**
+     * Whether the notification posted after [since] is a bubble by now. "No" can mean "not yet":
+     * Android lists a new notification before it has decided about it.
+     */
+    fun hasBubbled(context: Context, component: ComponentName, since: Long): Boolean =
+        posted(context, component)?.let { it.postTime >= since && it.isBubble() } == true
 
     fun cancel(context: Context, component: ComponentName) {
         notifications(context).cancel(idFor(component), NOTIFICATION_ID)

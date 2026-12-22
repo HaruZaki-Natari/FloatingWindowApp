@@ -48,7 +48,9 @@ def log(message):
 
 
 def record(name, ok, detail=""):
-    results.append((name, bool(ok), detail))
+    # A UI node that was found counts, although an Element without children is falsy.
+    ok = isinstance(ok, ET.Element) or bool(ok)
+    results.append((name, ok, detail))
     log(f"{'PASS' if ok else 'FAIL'} {name} {detail}")
 
 

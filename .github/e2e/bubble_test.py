@@ -37,20 +37,22 @@ def task_of(package):
     return None
 
 
-def focus():
-    """The focused window on the default display, as the window manager names it."""
-    found = re.search(r"mCurrentFocus=(.*)", shell("dumpsys window"))
-    return found.group(1).strip() if found else ""
+def on_screen(package):
+    """Whether any of the app's UI is on view. Includes what Android 11 draws inside a bubble."""
+    return any(n.get("package") == package for n in e2e.display_nodes().get(0, []))
 
 
 def in_bubble(package):
-    """Running in a small window of its own and in front, which is an opened bubble."""
+    """Open in a bubble: a task in a window of its own, with its UI on view.
+
+    Window focus can't tell this on Android 11, where a bubble's app runs on a private display.
+    """
     task = task_of(package)
-    return bool(task and task[2] == "multi-window" and f" {package}/" in focus())
+    return bool(task and task[2] == "multi-window" and on_screen(package))
 
 
 def describe(package):
-    return f"task={task_of(package)} focus={focus()}"
+    return f"task={task_of(package)} on_screen={on_screen(package)}"
 
 
 def systemui_nodes():
@@ -58,10 +60,9 @@ def systemui_nodes():
 
 
 def bubble_icon():
-    """A collapsed bubble (or stack of them). Android names it "<app> from FloatDeck"."""
+    """A collapsed bubble (or stack of them). Android names it "<title> from FloatDeck"."""
     for node in systemui_nodes():
-        desc = node.get("content-desc", "")
-        if "FloatDeck" in desc and "notification" not in desc.lower():
+        if " from FloatDeck" in node.get("content-desc", ""):
             left, top, right, bottom = e2e.bounds_of(node)
             if right - left > e2e.dp(30) and bottom - top > e2e.dp(30):
                 return node
@@ -81,19 +82,18 @@ def dismiss_education():
         time.sleep(1.5)
 
 
+def expanded():
+    return in_bubble(e2e.CLOCK) or in_bubble(e2e.FILES)
+
+
 def collapse():
     """Back on an app's first screen shrinks its bubble to the icon."""
     for _ in range(3):
-        if "multi-window" not in str(task_of_focused()):
+        if not expanded():
             return True
         key("KEYCODE_BACK")
-        time.sleep(1.5)
-    return "multi-window" not in str(task_of_focused())
-
-
-def task_of_focused():
-    found = re.search(r" ([\w.]+)/", focus())
-    return task_of(found.group(1)) if found else None
+        time.sleep(2)
+    return not expanded()
 
 
 def diagnostics(name):
@@ -103,7 +103,9 @@ def diagnostics(name):
         line for line in dump.splitlines() if re.search(r"(?i)floatdeck|bubble", line))[:30000])
     ui = shell("dumpsys activity service com.android.systemui/.SystemUIService", timeout=120)
     save(f"{name}-systemui.txt", "\n".join(
-        line for line in ui.splitlines() if re.search(r"(?i)bubble|expanded", line))[:20000])
+        line for line in ui.splitlines()
+        if re.search(r"(?i)bubble|expanded", line)
+        and not re.search(r"State\[|NotificationContentView", line))[:40000])
     shell("uiautomator dump --windows /sdcard/diag.xml", timeout=60)
     save(f"{name}-ui.xml", adb("exec-out", "cat", "/sdcard/diag.xml", check=False))
 
@@ -156,6 +158,7 @@ def set_up():
     e2e.tap_when_visible("back")
     time.sleep(1.5)
     record("home shows Android bubbles as the window engine", wait_node(text="Android bubbles", timeout=5))
+    screenshot("home-ready")
 
 
 @e2e.step("open Clock as a bubble from the app list")
@@ -241,7 +244,7 @@ def reopen():
     time.sleep(2)
     screenshot("bubble-clock-again")
     record("asking for a bubbled app again brings its bubble forward", opened and task_of(clock) == task,
-           f"{task} -> {task_of(clock)} {focus()}")
+           f"{task} -> {describe(clock)}")
     collapse()
 
 
@@ -250,7 +253,7 @@ def refused():
     key("KEYCODE_HOME")
     time.sleep(1.5)
     e2e.open_from_list(FIXED)
-    opened = wait_for(lambda: f" {FIXED}/" in focus(), 20)
+    opened = wait_for(lambda: on_screen(FIXED), 20)
     time.sleep(2)
     screenshot("fixed-size-app")
     task = task_of(FIXED)
@@ -286,6 +289,25 @@ def close_all():
            and task_of(e2e.FILES) is None, f"clock={task_of(e2e.CLOCK)} files={task_of(e2e.FILES)}")
 
 
+@e2e.step("bubble an app that is already open full screen")
+def already_running():
+    # Most of the time the app someone wants to float is one they were just using.
+    clock = e2e.CLOCK
+    shell(f"am force-stop {clock}")
+    shell(f"monkey -p {clock} -c android.intent.category.LAUNCHER 1")
+    started = wait_for(lambda: on_screen(clock), 20)
+    before = task_of(clock)
+    key("KEYCODE_HOME")
+    time.sleep(2)
+    e2e.open_from_list(clock)
+    opened = wait_for(lambda: in_bubble(clock), 20)
+    time.sleep(2)
+    screenshot("already-running")
+    record("an app that was already open moves into a bubble", started and opened,
+           f"{before} -> {describe(clock)}")
+    collapse()
+
+
 def main():
     os.makedirs(e2e.OUT, exist_ok=True)
     adb("wait-for-device", timeout=300)
@@ -296,7 +318,7 @@ def main():
     adb("logcat", "-c", check=False)
 
     for run in (install, set_up, open_clock, touch_inside, shrink_and_switch, open_from_button, reopen,
-                refused, close_all):
+                refused, close_all, already_running):
         run()
 
     logcat = adb("logcat", "-d", check=False)
