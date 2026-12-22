@@ -115,12 +115,13 @@ def install():
     adb("install", "-r", "app.apk", timeout=240)
     adb("install", "-r", "fixed.apk", timeout=240)
     shell(f"appops set {PKG} SYSTEM_ALERT_WINDOW allow", check=True)  # for FloatDeck's own button
+    # A slow emulator's launcher can stop responding, and its dialog would cover everything.
+    shell("settings put global hide_error_dialogs 1", check=True)
     packages = shell("pm list packages").split()
     if f"package:{e2e.CLOCK}" not in packages:
         e2e.CLOCK = "com.android.deskclock"
-    if f"package:{e2e.FILES}" not in packages:
-        e2e.FILES = "com.android.documentsui"
-    e2e.LABELS.update({e2e.CLOCK: "Clock", e2e.FILES: "Files", FIXED: "Fixed"})
+    e2e.FILES = "com.google.android.contacts"  # the second app
+    e2e.LABELS.update({e2e.CLOCK: "Clock", e2e.FILES: "Contacts", FIXED: "Fixed"})
     record("install", True, f"Android API {sdk()}")
 
 
@@ -205,8 +206,13 @@ def shrink_and_switch():
     icon = wait_for(bubble_icon, 10)
     screenshot("over-settings")
     record("the icon stays on top of other apps", icon is not None)
-    e2e.tap_node(icon)
-    opened = wait_for(lambda: in_bubble(clock), 10)
+    x, y = e2e.center(e2e.bounds_of(icon))
+    e2e.tap(x, y)
+    opened = wait_for(lambda: in_bubble(clock), 8)
+    if not opened:
+        screenshot("first-tap-tip")  # Android explains bubbles the first time instead of opening
+        e2e.tap(x, y)
+        opened = wait_for(lambda: in_bubble(clock), 10)
     time.sleep(1.5)
     screenshot("reopened-over-settings")
     record("tapping the icon brings the app back, still running", opened and task_of(clock) == task,
