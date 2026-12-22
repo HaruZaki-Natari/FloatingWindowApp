@@ -30,7 +30,8 @@ def build_log_problems(path):
     if not os.path.exists(path):
         return []
     lines = open(path, errors="replace").read().splitlines()
-    picked = [l for l in lines if re.search(r"^e: |: error:|^error:|^ERROR|Execution failed|AAPT", l)]
+    pattern = r"^e: |: error:|^error:|^ERROR|Execution failed|AAPT|Caused by:|Received status code|Could not (GET|HEAD|resolve)"
+    picked = list(dict.fromkeys(l.strip() for l in lines if re.search(pattern, l)))
     for i, line in enumerate(lines):
         if "What went wrong" in line:
             picked += lines[i:i + 25]

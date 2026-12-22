@@ -90,7 +90,8 @@ def wait_for(predicate, timeout=20, interval=0.7):
     deadline = time.time() + timeout
     while True:
         value = predicate()
-        if value:
+        # An Element without children is falsy, so test nodes explicitly.
+        if isinstance(value, ET.Element) or value:
             return value
         if time.time() > deadline:
             return None
@@ -270,6 +271,7 @@ def install():
     adb("install", "-r", "app.apk", timeout=240)
     adb("install", "-r", "shizuku.apk", timeout=240)
     shell(f"appops set {PKG} SYSTEM_ALERT_WINDOW allow", check=True)
+    shell("appops write-settings")  # survive the reboot later in this test
     shell(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
     record("install and grant permissions", True)
 
@@ -296,7 +298,9 @@ def setup_engine():
     wait_node("home", timeout=30)
     time.sleep(2)
     screenshot("home-first-run")
-    node = wait_node("setup-engine", timeout=10) or wait_node("engine-row", timeout=5)
+    node = wait_node("setup-engine", timeout=10)
+    if node is None:
+        node = wait_node("engine-row", timeout=5)
     if node is None:
         raise RuntimeError("no engine entry point on the home screen")
     tap_node(node)
@@ -628,7 +632,9 @@ def system_engine():
     shell("input text Clock")
     time.sleep(1.5)
     hide_keyboard()
-    node = scroll_until("app:com.google.android.deskclock") or scroll_until("app:com.android.deskclock", 2)
+    node = scroll_until("app:com.google.android.deskclock")
+    if node is None:
+        node = scroll_until("app:com.android.deskclock", 2)
     tap_node(node)
     time.sleep(5)
     screenshot("system-freeform")
