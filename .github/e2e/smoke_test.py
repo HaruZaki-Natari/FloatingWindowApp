@@ -812,7 +812,16 @@ def system_engine():
     key("KEYCODE_WAKEUP")
     shell("wm dismiss-keyguard")
     since = time.time()
-    back = wait_for(lambda: showing("FloatDeck:bubble"), 240, 3)
+
+    def unlocked_bubble():
+        key("KEYCODE_WAKEUP")  # the lock screen hides overlays, and can show up late after a boot
+        shell("wm dismiss-keyguard")
+        return showing("FloatDeck:bubble")
+
+    back = wait_for(unlocked_bubble, 120, 3)
+    screenshot("after-boot")
+    save("windows-after-boot.txt", shell("dumpsys window windows"))
+    save("policy-after-boot.txt", shell("dumpsys window policy"))
     boot_log = adb("logcat", "-d", check=False)
     save("boot.txt", "\n".join(line for line in boot_log.splitlines()
                                if re.search(r"(?i)floatdeck|BOOT_COMPLETED", line))[-20000:])
