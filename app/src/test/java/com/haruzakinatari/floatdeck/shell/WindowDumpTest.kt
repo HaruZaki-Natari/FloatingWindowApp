@@ -38,6 +38,30 @@ class WindowDumpTest {
             Frames: parent=[0,128][1080,2400] display=[0,128][1080,2400] frame=[0,128][1080,2400] last=[0,128][1080,2400]
     """.trimIndent()
 
+    // Settings was moved to the phone's screen. The last window in the list is an app that is still
+    // floating, and the system repeats the hiding window after it.
+    private val dumpWithHidingSection = """
+        WINDOW MANAGER WINDOWS (dumpsys window windows)
+          Window #11 Window{5d0dc47 u0 com.google.android.documentsui/com.android.documentsui.files.FilesActivity}:
+            mDisplayId=4 rootTaskId=13 mSession=Session{50be3e4 3279:u0a10099} mClient=android.os.BinderProxy@a1b2c3
+            mOwnerUid=10099 showForAllUsers=false package=com.google.android.documentsui appop=NONE
+            mViewVisibility=0x0 mHaveFrame=true mObscured=false
+            mHasSurface=true isReadyForDisplay()=true mWindowRemovalAllowed=false
+
+          Hiding System Alert Windows:
+          #0 Window{9dc7a56 u0 com.android.settings/com.android.settings.Settings}:
+            mDisplayId=0 rootTaskId=14 mSession=Session{d2d9066 7905:1000} mClient=android.os.BinderProxy@e6dc71
+            mOwnerUid=1000 showForAllUsers=false package=com.android.settings appop=NONE
+              pfl=NO_MOVE_ANIMATION FORCE_DRAW_STATUS_BAR_BACKGROUND HIDE_NON_SYSTEM_OVERLAY_WINDOWS USE_BLAST
+            mViewVisibility=0x0 mHaveFrame=true mObscured=false
+            mHasSurface=true isReadyForDisplay()=true mWindowRemovalAllowed=false
+    """.trimIndent()
+
+    @Test
+    fun doesNotBlameTheLastWindowForTheSectionAfterTheList() {
+        assertEquals(emptyList<WindowDump.OverlayBlocker>(), WindowDump.read(dumpWithHidingSection).blockers)
+    }
+
     @Test
     fun findsTheScreenThatHidesOverlays() {
         val state = WindowDump.read(dump)

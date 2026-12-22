@@ -45,12 +45,20 @@ object WindowDump {
 
     private fun parse(dump: String): List<Window> {
         val windows = mutableListOf<Window>()
+        var current: Window? = null
+        var headerIndent = 0
         for (line in dump.lineSequence()) {
+            val indent = line.indexOfFirst { !it.isWhitespace() }
+            if (indent < 0) continue
             if (windowHeader.containsMatchIn(line)) {
-                windows += Window(inputMethodTitle.containsMatchIn(line))
+                current = Window(inputMethodTitle.containsMatchIn(line)).also { windows += it }
+                headerIndent = indent
                 continue
             }
-            val window = windows.lastOrNull() ?: continue
+            // Only deeper lines belong to a window. The system repeats the windows that hide
+            // overlays in a section after the list, which must not count for the last window.
+            if (indent <= headerIndent) current = null
+            val window = current ?: continue
             if (window.displayId < 0) displayField.find(line)?.let { window.displayId = it.groupValues[1].toInt() }
             if (window.packageName.isEmpty()) packageField.find(line)?.let { window.packageName = it.groupValues[1] }
             if (HIDES_OVERLAYS in line) window.hidesOverlays = true

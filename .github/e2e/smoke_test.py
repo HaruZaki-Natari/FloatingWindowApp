@@ -209,12 +209,20 @@ def windows():
     out = shell("dumpsys window windows")
     found = {}
     current = None
+    header_indent = 0
     for line in out.splitlines():
+        if not line.strip():
+            continue
+        indent = len(line) - len(line.lstrip())
         header = re.match(r"\s*Window #\d+ Window\{\S+ u\d+ (.*?)\}:?\s*$", line)
         if header:
             current = {"frame": None, "surface": False, "visible": True, "hidden": False}
             found[header.group(1)] = current
+            header_indent = indent
             continue
+        # Sections after the list repeat some windows; they don't belong to the last one.
+        if indent <= header_indent:
+            current = None
         if current is None:
             continue
         frame = re.search(r"\bm?[Ff]rame=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", line)
