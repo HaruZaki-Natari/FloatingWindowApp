@@ -77,6 +77,8 @@ import com.haruzakinatari.floatdeck.ui.components.BrandMark
 import com.haruzakinatari.floatdeck.ui.components.DeckCard
 import com.haruzakinatari.floatdeck.ui.components.GradientButton
 import com.haruzakinatari.floatdeck.ui.components.IconBadge
+import com.haruzakinatari.floatdeck.ui.components.AddressField
+import com.haruzakinatari.floatdeck.ui.components.WebShortcutRow
 import com.haruzakinatari.floatdeck.ui.components.SearchField
 import com.haruzakinatari.floatdeck.ui.components.SectionTitle
 import com.haruzakinatari.floatdeck.ui.components.matching
@@ -136,6 +138,15 @@ fun HomeScreen(deck: FloatDeckApp, onOpenSettings: () -> Unit, onOpenEngine: () 
             LaunchResult.NEEDS_ENGINE -> onOpenEngine()
             else -> Unit
         }
+    }
+
+    fun openWeb(url: String) {
+        focus.clearFocus()
+        if (!permissions.overlay) {
+            context.openOverlaySettings()
+            return
+        }
+        FloatingService.openWeb(context, url)
     }
 
     val insets = WindowInsets.safeDrawing.asPaddingValues()
@@ -199,6 +210,23 @@ fun HomeScreen(deck: FloatDeckApp, onOpenSettings: () -> Unit, onOpenEngine: () 
                         )
                     }
                     if (engine != null) EngineRow(engine, onOpenEngine)
+                }
+            }
+
+            fullWidth("web") {
+                Column {
+                    SectionTitle(stringResource(R.string.web_title))
+                    DeckCard(modifier = Modifier.padding(top = 4.dp)) {
+                        Text(
+                            stringResource(R.string.web_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DeckColors.Muted,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        WebShortcutRow(::openWeb, tagPrefix = "web")
+                        Spacer(Modifier.height(8.dp))
+                        AddressField(::openWeb)
+                    }
                 }
             }
 

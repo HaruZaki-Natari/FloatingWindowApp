@@ -8,6 +8,7 @@ import com.haruzakinatari.floatdeck.data.AppRepository
 import com.haruzakinatari.floatdeck.data.SettingsStore
 import com.haruzakinatari.floatdeck.engine.AppBubbles
 import com.haruzakinatari.floatdeck.engine.ShizukuManager
+import com.haruzakinatari.floatdeck.ui.theme.DeckColors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -26,6 +27,8 @@ class FloatDeckApp : Application() {
     override fun onCreate() {
         super.onCreate()
         settings = SettingsStore(this)
+        DeckColors.select(settings.current.theme)
+        settings.onChanged = { DeckColors.select(it.theme) }
         apps = AppRepository(this, scope)
         shizuku = ShizukuManager(this)
         createNotificationChannel()

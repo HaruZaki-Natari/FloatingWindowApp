@@ -10,9 +10,13 @@ import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.util.DisplayMetrics
 import android.view.Gravity
+import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.TextView
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
+import androidx.annotation.RequiresApi
 import com.haruzakinatari.floatdeck.R
 import kotlin.math.roundToInt
 
@@ -73,11 +77,26 @@ internal fun circleRipple(): RippleDrawable {
         shape = GradientDrawable.OVAL
         setColor(Color.WHITE)
     }
-    return RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), null, mask)
+    return RippleDrawable(ColorStateList.valueOf(0x40808080), null, mask)
 }
 
 internal fun TextView.useDeckFont(weight: Int) {
     val font: Typeface = resources.getFont(R.font.plus_jakarta_sans)
     typeface = font
     fontVariationSettings = "'wght' $weight"
+}
+
+/** Registers for the back gesture on Android 13 and newer, where the key event no longer comes. */
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+internal object BackRegistration {
+    fun register(view: View, onBack: () -> Unit): Any {
+        val callback = OnBackInvokedCallback { onBack() }
+        view.findOnBackInvokedDispatcher()
+            ?.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback)
+        return callback
+    }
+
+    fun unregister(view: View, callback: Any) {
+        view.findOnBackInvokedDispatcher()?.unregisterOnBackInvokedCallback(callback as OnBackInvokedCallback)
+    }
 }

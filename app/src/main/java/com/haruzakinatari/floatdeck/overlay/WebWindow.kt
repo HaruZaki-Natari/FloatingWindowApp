@@ -1,0 +1,638 @@
+package com.haruzakinatari.floatdeck.overlay
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.net.Uri
+import android.os.Build
+import android.text.InputType
+import android.util.Log
+import android.util.TypedValue
+import android.view.ContextThemeWrapper
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.WindowInsets
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.webkit.CookieManager
+import android.webkit.GeolocationPermissions
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
+import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.annotation.RequiresApi
+import androidx.compose.ui.graphics.toArgb
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import com.haruzakinatari.floatdeck.R
+import com.haruzakinatari.floatdeck.data.WebAddress
+import com.haruzakinatari.floatdeck.data.WebShortcut
+import com.haruzakinatari.floatdeck.engine.Bounds
+import com.haruzakinatari.floatdeck.ui.theme.DeckColors
+import kotlin.math.abs
+
+/**
+ * A web page in a floating window. Needs nothing but "Display over other apps", and like any
+ * overlay it can be dragged and resized freely while other apps run underneath.
+ */
+@SuppressLint("ViewConstructor", "ClickableViewAccessibility", "SetJavaScriptEnabled")
+internal class WebWindow(
+    context: Context,
+    windowManager: WindowManager,
+    key: String,
+    initial: Bounds,
+    host: OverlayFrame.Host,
+    private val startUrl: String,
+    private val shortcut: WebShortcut?,
+) : OverlayFrame(context, windowManager, key, initial, host, "FloatDeck:$key") {
+
+    override val minWidth = context.dp(220)
+    override val minHeight = context.dp(220)
+
+    private var name: String = shortcut?.let { context.getString(it.label) } ?: WebAddress.siteOf(startUrl)
+    private var picture: Bitmap = siteIcon(context, shortcut)
+    override val label: String get() = name
+    override val icon: Bitmap get() = picture
+
+    private val webContext = browserContext(context)
+    private var web: WebView? = null
+    private val toolbar = LinearLayout(context)
+    private val address = EditText(context)
+    private val progress = View(context)
+
+    /** The page, and whatever covers it: a full screen video or a question from the page. */
+    private val pages = FrameLayout(context)
+    private lateinit var reload: ImageView
+    private var loading = false
+    private var lastUrl = startUrl
+
+    private var fullscreen: View? = null
+    private var fullscreenCallback: WebChromeClient.CustomViewCallback? = null
+    private var question: View? = null
+    private var answer: ((Boolean) -> Unit)? = null
+
+    private var focusable = false
+    private var downX = 0f
+    private var downY = 0f
+    private var downAt = 0L
+
+    /** Where the window was before it was maximized. */
+    private var normalBounds: Bounds? = null
+
+    init {
+        params.flags = params.flags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+        @Suppress("DEPRECATION")
+        params.softInputMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+        } else {
+            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
+        }
+        // Take the keyboard while the user is using the page, and give it back as soon as they
+        // touch something else.
+        root.onTouchStart = { event ->
+            downX = event.x
+            downY = event.y
+            downAt = event.eventTime
+            if (event.y > shadow + titleHeight) setFocusable(true)
+            host.onInteraction()
+        }
+        root.onTouchEnd = { event ->
+            val slop = ViewConfiguration.get(context).scaledTouchSlop
+            val tap = event.eventTime - downAt < ViewConfiguration.getLongPressTimeout() &&
+                abs(event.x - downX) < slop && abs(event.y - downY) < slop
+            root.post { bringToFront() }
+            if (tap) showPageKeyboard()
+        }
+        root.onTouchOutside = { setFocusable(false) }
+        root.onBack = ::back
+        root.onFocusChange = { focused -> if (focused && address.isFocused) showKeyboard() }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            root.setOnApplyWindowInsetsListener { _, insets ->
+                followKeyboard(insets)
+                insets
+            }
+        }
+    }
+
+    fun load(url: String) {
+        lastUrl = url
+        web?.loadUrl(url)
+    }
+
+    // region layout
+
+    override fun createTitleButtons(): List<View> = listOf(
+        button(R.drawable.ic_minimize, R.string.action_minimize) { minimize() },
+        button(R.drawable.ic_maximize, R.string.action_maximize) { toggleMaximize() },
+        button(R.drawable.ic_close, R.string.action_close) { close() },
+    )
+
+    override fun createContent(width: Int, height: Int): View {
+        val column = LinearLayout(context)
+        column.orientation = LinearLayout.VERTICAL
+        column.addView(buildToolbar(), LinearLayout.LayoutParams(MATCH, context.dp(40)))
+        column.addView(progress, LinearLayout.LayoutParams(MATCH, context.dp(2)))
+        column.addView(pages, LinearLayout.LayoutParams(MATCH, 0, 1f))
+        progress.visibility = View.INVISIBLE
+        addPage()
+        return column
+    }
+
+    private fun buildToolbar(): View {
+        toolbar.orientation = LinearLayout.HORIZONTAL
+        toolbar.gravity = Gravity.CENTER_VERTICAL
+        toolbar.setPadding(context.dp(4), 0, context.dp(4), 0)
+        toolbar.addView(button(R.drawable.ic_back, R.string.action_back, 32) { web?.goBack() })
+        toolbar.addView(button(R.drawable.ic_forward, R.string.action_forward, 32) { web?.goForward() })
+
+        address.isSingleLine = true
+        address.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        address.useDeckFont(500)
+        address.hint = context.getString(R.string.web_address_hint)
+        address.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+        address.imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        address.setSelectAllOnFocus(true)
+        address.setPadding(context.dp(12), 0, context.dp(12), 0)
+        address.contentDescription = context.getString(R.string.web_address_hint)
+        address.setOnClickListener { showKeyboard() }
+        address.setOnEditorActionListener { _, action, event ->
+            val enter = event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN
+            if (action == EditorInfo.IME_ACTION_GO || enter) {
+                navigate()
+                true
+            } else {
+                false
+            }
+        }
+        toolbar.addView(address, LinearLayout.LayoutParams(0, context.dp(30), 1f))
+
+        reload = button(R.drawable.ic_reload, R.string.action_reload, 32) {
+            if (loading) web?.stopLoading() else web?.reload()
+        }
+        toolbar.addView(reload)
+        return toolbar
+    }
+
+    override fun restyle() {
+        super.restyle()
+        val palette = DeckColors.palette
+        toolbar.setBackgroundColor(palette.titleBar.toArgb())
+        address.background = roundRect(palette.surfaceHigh.toArgb(), context.dpF(15f))
+        address.setTextColor(palette.onSurface.toArgb())
+        address.setHintTextColor(palette.muted.toArgb())
+        progress.setBackgroundColor(palette.primary.toArgb())
+        pages.setBackgroundColor(palette.surface.toArgb())
+    }
+
+    override fun previewContentSize(width: Int, height: Int) {
+        // Stretch the page while dragging; it is laid out once, on release.
+        val page = web ?: return
+        if (page.layoutParams.width == MATCH) page.layoutParams = FrameLayout.LayoutParams(page.width, page.height)
+        page.pivotX = 0f
+        page.pivotY = 0f
+        page.scaleX = width / page.layoutParams.width.coerceAtLeast(1).toFloat()
+        page.scaleY = (height - context.dp(42)) / page.layoutParams.height.coerceAtLeast(1).toFloat()
+    }
+
+    override fun commitContentSize(width: Int, height: Int) {
+        val page = web ?: return
+        page.scaleX = 1f
+        page.scaleY = 1f
+        page.layoutParams = FrameLayout.LayoutParams(MATCH, MATCH)
+    }
+
+    // endregion
+
+    // region window
+
+    private fun toggleMaximize() {
+        val screen = windowManager.screenInfo(context)
+        val full = Bounds(0, screen.topInset, screen.width, screen.height - screen.topInset - screen.bottomInset)
+        val previous = normalBounds
+        beforeKeyboard = null
+        if (previous != null && bounds == full) {
+            normalBounds = null
+            setBounds(previous)
+        } else {
+            normalBounds = bounds
+            setBounds(full)
+        }
+    }
+
+    override fun minimize() {
+        setFocusable(false)
+        super.minimize()
+    }
+
+    private fun setFocusable(value: Boolean) {
+        if (focusable == value || closed) return
+        focusable = value
+        params.flags = if (value) {
+            params.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+        } else {
+            params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        }
+        if (!value) {
+            hideKeyboard()
+            address.clearFocus()
+        }
+        update()
+    }
+
+    private fun showKeyboard() {
+        address.postDelayed({
+            if (closed || !focusable) return@postDelayed
+            address.requestFocus()
+            inputMethods().showSoftInput(address, InputMethodManager.SHOW_IMPLICIT)
+        }, 80)
+    }
+
+    /**
+     * The page asks for the keyboard by itself, but is ignored if the window only got the focus
+     * from this same tap. So ask again once it has it.
+     */
+    private fun showPageKeyboard() {
+        root.postDelayed({
+            val page = web ?: return@postDelayed
+            if (!closed && focusable && page.isFocused && page.onCheckIsTextEditor()) {
+                inputMethods().showSoftInput(page, 0)
+            }
+        }, 250)
+    }
+
+    private fun hideKeyboard() {
+        inputMethods().hideSoftInputFromWindow(root.windowToken, 0)
+    }
+
+    private fun inputMethods() = context.getSystemService(InputMethodManager::class.java)
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun followKeyboard(insets: WindowInsets) {
+        if (!insets.isVisible(WindowInsets.Type.ime())) {
+            onKeyboard(0)
+            return
+        }
+        val overlap = insets.getInsets(WindowInsets.Type.ime()).bottom
+        if (overlap <= 0) return
+        val screen = windowManager.screenInfo(context)
+        onKeyboard(minOf(params.y + params.height, screen.height) - overlap)
+    }
+
+    /** A page reflows without losing anything, so it really shrinks above the keyboard. */
+    override fun fitAbove(limit: Int) {
+        val home = beforeKeyboard ?: bounds
+        val topInset = windowManager.screenInfo(context).topInset
+        val height = minOf(home.height, limit - topInset).coerceAtLeast(minOf(home.height, minHeight))
+        val y = minOf(home.y, limit - height).coerceAtLeast(topInset)
+        if (height == home.height && y == home.y) {
+            endKeyboardFit()
+            return
+        }
+        beforeKeyboard = home
+        setBounds(Bounds(home.x, y, home.width, height))
+    }
+
+    override fun endKeyboardFit() {
+        val home = beforeKeyboard ?: return
+        beforeKeyboard = null
+        setBounds(home)
+    }
+
+    private fun back() {
+        val page = web
+        when {
+            question != null -> reply(false)
+            fullscreen != null -> leaveFullscreen()
+            page != null && page.canGoBack() -> page.goBack()
+            else -> setFocusable(false)
+        }
+    }
+
+    override fun release() {
+        reply(false)
+        fullscreen?.let(pages::removeView)
+        fullscreen = null
+        fullscreenCallback = null
+        web?.let {
+            pages.removeView(it)
+            it.stopLoading()
+            it.destroy()
+        }
+        web = null
+        CookieManager.getInstance().flush()
+    }
+
+    // endregion
+
+    // region page
+
+    private fun addPage() {
+        val page = WebView(webContext)
+        web = page
+        page.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            builtInZoomControls = true
+            displayZoomControls = false
+            allowFileAccess = false
+            allowContentAccess = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        }
+        page.webViewClient = client
+        page.webChromeClient = chrome
+        page.setDownloadListener { url, _, _, _, _ -> openOutside(url) }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(page, PICKER_GUARD, setOf("*"))
+        }
+        pages.addView(page, 0, FrameLayout.LayoutParams(MATCH, MATCH))
+        page.loadUrl(lastUrl)
+    }
+
+    private fun navigate() {
+        val url = WebAddress.fromInput(address.text.toString()) ?: return
+        hideKeyboard()
+        address.clearFocus()
+        web?.requestFocus()
+        load(url)
+    }
+
+    private fun openOutside(url: String) {
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { Log.w(TAG, "Nothing opens $url", it) }
+    }
+
+    private val client = object : WebViewClient() {
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            val url = request.url.toString()
+            return when (request.url.scheme?.lowercase()) {
+                "https", "about", "data", "blob" -> false
+                "http" -> {
+                    val secure = WebAddress.upgrade(url)
+                    if (secure != url) view.loadUrl(secure)
+                    secure != url
+                }
+
+                "mailto", "tel", "sms", "geo" -> {
+                    openOutside(url)
+                    true
+                }
+
+                // Pages try to jump into their own apps. Stay in the window.
+                "intent" -> {
+                    runCatching { Intent.parseUri(url, Intent.URI_INTENT_SCHEME).getStringExtra("browser_fallback_url") }
+                        .getOrNull()?.takeIf { it.startsWith("https://") }?.let(view::loadUrl)
+                    true
+                }
+
+                else -> true
+            }
+        }
+
+        override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+            loading = true
+            reload.setImageResource(R.drawable.ic_close)
+        }
+
+        override fun onPageFinished(view: WebView, url: String) {
+            loading = false
+            reload.setImageResource(R.drawable.ic_reload)
+            if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                view.evaluateJavascript(PICKER_GUARD, null)
+            }
+        }
+
+        override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+            lastUrl = url
+            if (!address.isFocused) address.setText(url)
+        }
+
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            // Without this the whole app would go down with the page.
+            if (web === view) {
+                pages.removeView(view)
+                view.destroy()
+                web = null
+                if (!closed) addPage()
+            }
+            return true
+        }
+    }
+
+    private val chrome = object : WebChromeClient() {
+        override fun onProgressChanged(view: WebView, newProgress: Int) {
+            progress.visibility = if (newProgress < 100) View.VISIBLE else View.INVISIBLE
+            progress.pivotX = 0f
+            progress.scaleX = newProgress / 100f
+        }
+
+        override fun onReceivedTitle(view: WebView, title: String?) {
+            if (title.isNullOrBlank() || title.startsWith("http")) return
+            name = title
+            setTitle(title)
+        }
+
+        override fun onReceivedIcon(view: WebView, favicon: Bitmap?) {
+            if (favicon == null || favicon.width < 32 || shortcut != null) return
+            picture = favicon
+            setIcon(favicon)
+        }
+
+        override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+            leaveFullscreen()
+            fullscreen = view
+            fullscreenCallback = callback
+            toolbar.visibility = View.GONE
+            progress.visibility = View.GONE
+            web?.visibility = View.INVISIBLE
+            pages.addView(view, FrameLayout.LayoutParams(MATCH, MATCH))
+        }
+
+        override fun onHideCustomView() {
+            leaveFullscreen()
+        }
+
+        override fun onJsAlert(view: WebView, url: String, message: String, result: JsResult): Boolean {
+            ask(message, cancelable = false) { result.confirm() }
+            return true
+        }
+
+        override fun onJsConfirm(view: WebView, url: String, message: String, result: JsResult): Boolean {
+            ask(message, cancelable = true) { yes -> if (yes) result.confirm() else result.cancel() }
+            return true
+        }
+
+        override fun onJsPrompt(
+            view: WebView,
+            url: String,
+            message: String,
+            defaultValue: String?,
+            result: JsPromptResult,
+        ): Boolean {
+            result.cancel()
+            return true
+        }
+
+        override fun onJsBeforeUnload(view: WebView, url: String, message: String, result: JsResult): Boolean {
+            result.confirm()
+            return true
+        }
+
+        override fun onShowFileChooser(
+            webView: WebView,
+            filePathCallback: ValueCallback<Array<Uri>>,
+            fileChooserParams: FileChooserParams,
+        ): Boolean {
+            Toast.makeText(context.applicationContext, R.string.toast_web_no_upload, Toast.LENGTH_LONG).show()
+            filePathCallback.onReceiveValue(null)
+            return true
+        }
+
+        override fun onPermissionRequest(request: PermissionRequest) {
+            request.deny()
+        }
+
+        override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
+            callback.invoke(origin, false, false)
+        }
+    }
+
+    private fun leaveFullscreen() {
+        val view = fullscreen ?: return
+        fullscreen = null
+        pages.removeView(view)
+        web?.visibility = View.VISIBLE
+        toolbar.visibility = View.VISIBLE
+        fullscreenCallback?.onCustomViewHidden()
+        fullscreenCallback = null
+    }
+
+    /** A page's alert or confirm box, drawn inside the window. */
+    private fun ask(message: String, cancelable: Boolean, onAnswer: (Boolean) -> Unit) {
+        reply(false)
+        val palette = DeckColors.palette
+        val scrim = FrameLayout(context)
+        scrim.setBackgroundColor(0x99000000.toInt())
+        scrim.isClickable = true
+
+        val box = LinearLayout(context)
+        box.orientation = LinearLayout.VERTICAL
+        box.background = roundRect(palette.surfaceHigh.toArgb(), context.dpF(16f))
+        box.setPadding(context.dp(16), context.dp(14), context.dp(16), context.dp(8))
+        val text = TextView(context)
+        text.text = message
+        text.setTextColor(palette.onSurface.toArgb())
+        text.textSize = 14f
+        text.maxLines = 8
+        text.useDeckFont(500)
+        box.addView(text, LinearLayout.LayoutParams(MATCH, WRAP))
+
+        val row = LinearLayout(context)
+        row.gravity = Gravity.END
+        if (cancelable) row.addView(choice(android.R.string.cancel, palette.muted.toArgb()) { reply(false) })
+        row.addView(choice(android.R.string.ok, palette.primary.toArgb()) { reply(true) })
+        box.addView(row, LinearLayout.LayoutParams(MATCH, WRAP))
+
+        val place = FrameLayout.LayoutParams(MATCH, WRAP, Gravity.CENTER)
+        place.setMargins(context.dp(20), 0, context.dp(20), 0)
+        scrim.addView(box, place)
+        pages.addView(scrim, FrameLayout.LayoutParams(MATCH, MATCH))
+        question = scrim
+        answer = onAnswer
+    }
+
+    private fun choice(label: Int, color: Int, onClick: () -> Unit): TextView {
+        val view = TextView(context)
+        view.setText(label)
+        view.setTextColor(color)
+        view.textSize = 14f
+        view.useDeckFont(700)
+        view.setPadding(context.dp(14), context.dp(10), context.dp(14), context.dp(10))
+        view.setOnClickListener { onClick() }
+        return view
+    }
+
+    private fun reply(yes: Boolean) {
+        val pending = answer ?: return
+        answer = null
+        question?.let(pages::removeView)
+        question = null
+        pending(yes)
+    }
+
+    // endregion
+
+    private companion object {
+        /**
+         * Date and colour fields and multiple selections open dialogs, which a window without an
+         * activity can't show (the app would crash). Turn them into plain fields.
+         */
+        const val PICKER_GUARD = """(() => {
+  if (window.__floatdeck) return;
+  window.__floatdeck = true;
+  const tame = (event) => {
+    const field = event.target;
+    if (!field || !field.tagName) return;
+    if (field.tagName === 'SELECT' && field.multiple) field.multiple = false;
+    if (field.tagName === 'INPUT' && /^(date|time|datetime-local|month|week|color)$/.test(field.type)) {
+      field.type = 'text';
+    }
+  };
+  ['touchstart', 'mousedown', 'focus'].forEach((name) => document.addEventListener(name, tame, true));
+})();"""
+    }
+}
+
+/**
+ * WebView shows a page's drop-down lists in a dialog on phones, which a window without an activity
+ * can't open, and as a list next to the field on large screens. Ask for the latter.
+ */
+private fun browserContext(base: Context): Context {
+    val large = Configuration().apply {
+        fontScale = 0f
+        smallestScreenWidthDp = 600
+    }
+    val theme = if (DeckColors.palette.isLight) {
+        android.R.style.Theme_Material_Light
+    } else {
+        android.R.style.Theme_Material
+    }
+    return ContextThemeWrapper(base.createConfigurationContext(large), theme)
+}
+
+/** A round badge for a site, until the site shows its own icon. */
+private fun siteIcon(context: Context, shortcut: WebShortcut?): Bitmap {
+    val size = 96
+    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = (shortcut?.color ?: 0xFF5B7CFA).toInt() }
+    canvas.drawCircle(size / 2f, size / 2f, size / 2f, paint)
+    val glyph = context.getDrawable(shortcut?.icon ?: R.drawable.ic_globe)!!.mutate()
+    glyph.setTint(Color.WHITE)
+    glyph.setBounds(22, 22, size - 22, size - 22)
+    glyph.draw(canvas)
+    return bitmap
+}

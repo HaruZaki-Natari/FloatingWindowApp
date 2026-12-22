@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.Immutable
 import androidx.core.content.edit
+import com.haruzakinatari.floatdeck.engine.Bounds
+import com.haruzakinatari.floatdeck.ui.theme.DeckThemeId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,6 +26,7 @@ data class DeckSettings(
     val startOnBoot: Boolean = false,
     val bubbleEnabled: Boolean = false,
     val pinned: List<String> = emptyList(),
+    val theme: DeckThemeId = DeckThemeId.NEBULA,
 )
 
 /** Where the bubble was left: which edge, and how far down the screen (0..1). */
@@ -38,12 +41,16 @@ class SettingsStore(context: Context) {
     val state: StateFlow<DeckSettings> = _state.asStateFlow()
     val current: DeckSettings get() = _state.value
 
+    /** Called after every change, on the thread that made it. */
+    var onChanged: (DeckSettings) -> Unit = {}
+
     @Synchronized
     fun update(transform: (DeckSettings) -> DeckSettings) {
         val next = transform(_state.value)
         if (next == _state.value) return
         save(next)
         _state.value = next
+        onChanged(next)
     }
 
     fun togglePinned(key: String) = update { s ->
@@ -60,6 +67,21 @@ class SettingsStore(context: Context) {
             putFloat("bubble_y", value.yFraction)
         }
 
+    /** Where and how big the user last left a web window. */
+    var webBounds: Bounds?
+        get() {
+            val width = prefs.getInt("web_width", 0)
+            val height = prefs.getInt("web_height", 0)
+            if (width <= 0 || height <= 0) return null
+            return Bounds(prefs.getInt("web_x", 0), prefs.getInt("web_y", 0), width, height)
+        }
+        set(value) = prefs.edit {
+            putInt("web_x", value?.x ?: 0)
+            putInt("web_y", value?.y ?: 0)
+            putInt("web_width", value?.width ?: 0)
+            putInt("web_height", value?.height ?: 0)
+        }
+
     private fun load(): DeckSettings {
         val defaults = DeckSettings()
         return DeckSettings(
@@ -71,6 +93,7 @@ class SettingsStore(context: Context) {
             startOnBoot = prefs.getBoolean("start_on_boot", defaults.startOnBoot),
             bubbleEnabled = prefs.getBoolean("bubble_enabled", defaults.bubbleEnabled),
             pinned = prefs.getString("pinned", "").orEmpty().split('\n').filter { it.isNotBlank() },
+            theme = prefs.enum("theme", defaults.theme),
         )
     }
 
@@ -83,6 +106,7 @@ class SettingsStore(context: Context) {
         putBoolean("start_on_boot", s.startOnBoot)
         putBoolean("bubble_enabled", s.bubbleEnabled)
         putString("pinned", s.pinned.joinToString("\n"))
+        putString("theme", s.theme.name)
     }
 
     private inline fun <reified T : Enum<T>> SharedPreferences.enum(key: String, fallback: T): T =

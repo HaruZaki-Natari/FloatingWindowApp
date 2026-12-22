@@ -2,37 +2,32 @@ package com.haruzakinatari.floatdeck.overlay
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.res.ColorStateList
+import android.graphics.Bitmap
 import android.graphics.Color
-import android.graphics.Point
 import android.graphics.SurfaceTexture
 import android.graphics.drawable.Drawable
 import android.os.RemoteException
 import android.os.SystemClock
-import android.text.TextUtils
 import android.util.Log
 import android.view.Display
 import android.view.Gravity
-import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.Surface
 import android.view.TextureView
 import android.view.View
 import android.view.WindowManager
-import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
-import android.widget.ImageView
-import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.compose.ui.graphics.toArgb
 import com.haruzakinatari.floatdeck.R
 import com.haruzakinatari.floatdeck.data.AppEntry
 import com.haruzakinatari.floatdeck.engine.Bounds
 import com.haruzakinatari.floatdeck.engine.ShizukuManager
-import com.haruzakinatari.floatdeck.engine.WindowGeometry
 import com.haruzakinatari.floatdeck.shell.IShellService
 import com.haruzakinatari.floatdeck.shell.RootTask
+import com.haruzakinatari.floatdeck.ui.theme.DeckColors
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -48,52 +43,20 @@ import kotlinx.coroutines.withContext
  */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
 internal class FloatingWindow(
-    private val context: Context,
-    private val windowManager: WindowManager,
+    context: Context,
+    windowManager: WindowManager,
     val app: AppEntry,
     contentScale: Float,
     initial: Bounds,
     private val shizuku: ShizukuManager,
     private val scope: CoroutineScope,
-    private val host: Host,
-) {
-    interface Host {
-        fun isTopWindow(window: FloatingWindow): Boolean
-        fun onRaised(window: FloatingWindow)
-        fun onClosed(window: FloatingWindow)
-        fun minimizedSlot(window: FloatingWindow): Int
+    host: OverlayFrame.Host,
+) : OverlayFrame(context, windowManager, app.packageName, initial, host, "FloatDeck:window:${app.packageName}") {
 
-        /** The user did something in a window. */
-        fun onInteraction()
-    }
-
-    private val shadow = context.dp(10)
-    private val titleHeight = context.dp(44)
-    private val radius = context.dpF(18f)
-    private val minWidth = context.dp(200)
-    private val minHeight = context.dp(260)
     private val densityDpi = (context.resources.displayMetrics.densityDpi * contentScale).roundToInt()
-
-    private var cardWidth = initial.width
-    private var cardHeight = initial.height
-
-    private val params = overlayParams(
-        cardWidth + shadow * 2,
-        cardHeight + shadow * 2,
-        FLAGS_FLOATING,
-        "FloatDeck:window:${app.packageName}",
-    ).apply {
-        x = initial.x - shadow
-        y = initial.y - shadow
-    }
 
     private val texture = TextureView(context)
     private val status = TextView(context)
-    private val card = LinearLayout(context)
-    private val root = FrameLayout(context)
-
-    private var chip: BubbleView? = null
-    private var chipParams: WindowManager.LayoutParams? = null
 
     private var surface: Surface? = null
     private var retainedTexture: SurfaceTexture? = null
@@ -104,66 +67,36 @@ internal class FloatingWindow(
     private var session: Job? = null
     private var awaitingReturn: Job? = null
     private var movingTasks = false
-    private var keyboardTop = 0
 
     /** Whether the app has made it into the window, and for how many polls it has been missing since. */
     private var appShown = false
     private var missingPolls = 0
 
-    /** Where and how big the user wants the window. A turned screen only gets an adapted copy. */
-    private var chosen = initial
-    private var screen = windowManager.screenInfo(context)
-
     /** When the app was last started from scratch for this window, or 0. */
     private var startedAt = 0L
 
-    /** Where the window was before it stepped aside for the keyboard. */
-    private var beforeKeyboard: Point? = null
-
-    /** Uniform scale of the whole window, below 1 only while it makes room for the keyboard. */
-    private var fit = 1f
     private var hasFrame = false
-    private var closed = false
 
     /** The virtual display the app runs on, or [Display.INVALID_DISPLAY] before it exists. */
     val virtualDisplayId: Int get() = displayId
 
-    var minimized = false
-        private set
-
-    fun show() {
-        buildViews()
-        card.alpha = 0f
-        card.scaleX = 0.9f
-        card.scaleY = 0.9f
-        windowManager.addView(root, params)
-        card.animate().alpha(1f).scaleX(1f).scaleY(1f)
-            .setDuration(240).setInterpolator(DecelerateInterpolator(1.8f)).start()
-    }
+    override val label: String get() = app.label
+    override val icon: Bitmap get() = app.icon
 
     // region layout
 
-    private fun buildViews() {
-        root.setPadding(shadow, shadow, shadow, shadow)
-        root.clipChildren = false
-        root.clipToPadding = false
+    override fun createTitleButtons(): List<View> = listOf(
+        button(R.drawable.ic_back, R.string.action_back) { pressBack() },
+        button(R.drawable.ic_minimize, R.string.action_minimize) { minimize() },
+        button(R.drawable.ic_maximize, R.string.action_maximize) { maximize() },
+        button(R.drawable.ic_close, R.string.action_close) { close() },
+    )
 
-        card.orientation = LinearLayout.VERTICAL
-        card.background = roundRect(COLOR_SURFACE, radius)
-        card.foreground = roundRect(Color.TRANSPARENT, radius, 0x33FFFFFF, context.dp(1))
-        card.clipToOutline = true
-        card.elevation = context.dpF(8f)
-
-        card.addView(buildTitleBar(), LinearLayout.LayoutParams(MATCH, titleHeight))
-
+    override fun createContent(width: Int, height: Int): View {
         val content = FrameLayout(context)
         content.setBackgroundColor(Color.BLACK)
-        content.addView(texture, FrameLayout.LayoutParams(cardWidth, cardHeight - titleHeight))
+        content.addView(texture, FrameLayout.LayoutParams(width, height))
         setUpStatus(content)
-        content.addView(buildResizeGrip(), FrameLayout.LayoutParams(context.dp(30), context.dp(30), Gravity.BOTTOM or Gravity.END))
-        card.addView(content, LinearLayout.LayoutParams(MATCH, 0, 1f))
-
-        root.addView(card, FrameLayout.LayoutParams(MATCH, MATCH))
 
         // Where the display has nothing to show, show black instead of what is behind the window.
         texture.isOpaque = false
@@ -176,74 +109,12 @@ internal class FloatingWindow(
             }
             true
         }
-    }
-
-    private fun buildTitleBar(): View {
-        val bar = LinearLayout(context)
-        bar.orientation = LinearLayout.HORIZONTAL
-        bar.gravity = Gravity.CENTER_VERTICAL
-        bar.setPadding(context.dp(12), 0, context.dp(4), 0)
-        bar.setBackgroundColor(COLOR_TITLE)
-
-        val icon = ImageView(context)
-        icon.setImageBitmap(app.icon)
-        bar.addView(icon, LinearLayout.LayoutParams(context.dp(20), context.dp(20)))
-
-        val title = TextView(context)
-        title.text = app.label
-        title.setTextColor(COLOR_ON_SURFACE)
-        title.textSize = 13f
-        title.maxLines = 1
-        title.ellipsize = TextUtils.TruncateAt.END
-        title.useDeckFont(600)
-        title.setPadding(context.dp(8), 0, context.dp(4), 0)
-        bar.addView(title, LinearLayout.LayoutParams(0, WRAP, 1f))
-
-        bar.addView(titleButton(R.drawable.ic_back, R.string.action_back) { pressBack() })
-        bar.addView(titleButton(R.drawable.ic_minimize, R.string.action_minimize) { minimize() })
-        bar.addView(titleButton(R.drawable.ic_maximize, R.string.action_maximize) { maximize() })
-        bar.addView(titleButton(R.drawable.ic_close, R.string.action_close) { close() })
-
-        var startX = 0
-        var startY = 0
-        bar.setOnTouchListener(
-            DragListener(
-                context,
-                onStart = {
-                    startX = params.x
-                    startY = params.y
-                },
-                onDrag = { dx, dy ->
-                    // Where the user puts it wins over where it was before the keyboard.
-                    beforeKeyboard = null
-                    moveTo(startX + dx, startY + dy)
-                    chosen = chosen.copy(x = params.x + shadow, y = params.y + shadow)
-                },
-                onEnd = { bar.post { bringToFront() } },
-            ),
-        )
-        return bar
-    }
-
-    private fun titleButton(iconRes: Int, labelRes: Int, onClick: () -> Unit): ImageView {
-        val button = ImageView(context)
-        button.setImageResource(iconRes)
-        button.imageTintList = ColorStateList.valueOf(COLOR_ON_SURFACE)
-        button.scaleType = ImageView.ScaleType.CENTER_INSIDE
-        button.setPadding(context.dp(8), context.dp(8), context.dp(8), context.dp(8))
-        button.background = circleRipple()
-        button.contentDescription = context.getString(labelRes)
-        button.layoutParams = LinearLayout.LayoutParams(context.dp(34), context.dp(34))
-        button.setOnClickListener {
-            it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-            onClick()
-        }
-        return button
+        return content
     }
 
     private fun setUpStatus(content: FrameLayout) {
         status.text = context.getString(R.string.window_loading)
-        status.setTextColor(COLOR_MUTED)
+        status.setTextColor(DeckColors.palette.muted.toArgb())
         status.textSize = 13f
         status.gravity = Gravity.CENTER
         status.useDeckFont(500)
@@ -251,275 +122,45 @@ internal class FloatingWindow(
         content.addView(status, FrameLayout.LayoutParams(MATCH, MATCH))
     }
 
-    private fun buildResizeGrip(): View {
-        val grip = ImageView(context)
-        grip.setImageDrawable(ResizeGripDrawable(context))
-        grip.contentDescription = context.getString(R.string.action_resize)
-        var startWidth = 0
-        var startHeight = 0
-        grip.setOnTouchListener(
-            DragListener(
-                context,
-                onStart = {
-                    startWidth = cardWidth
-                    startHeight = cardHeight
-                },
-                onDrag = { dx, dy ->
-                    beforeKeyboard = null
-                    applyFit(1f)
-                    previewResize(startWidth + dx, startHeight + dy)
-                },
-                onEnd = { dragged ->
-                    if (dragged) {
-                        commitResize()
-                        chosen = Bounds(params.x + shadow, params.y + shadow, cardWidth, cardHeight)
-                    }
-                },
-            ),
-        )
-        return grip
+    override fun restyle() {
+        super.restyle()
+        status.setTextColor(DeckColors.palette.muted.toArgb())
+        if (status.background != null) status.setBackgroundColor(statusColor())
     }
 
-    // endregion
+    private fun statusColor(): Int = DeckColors.palette.surface.copy(alpha = 0.94f).toArgb()
 
-    // region window management
-
-    private fun moveTo(x: Int, y: Int) {
-        val screen = windowManager.screenInfo(context)
-        val clamped = WindowGeometry.clampPosition(
-            Bounds(x + shadow, y + shadow, cardWidth, cardHeight),
-            screen.width,
-            screen.height,
-            screen.topInset,
-            context.dp(96),
-        )
-        params.x = clamped.x - shadow
-        params.y = clamped.y - shadow
-        update()
-    }
-
-    private fun previewResize(width: Int, height: Int) {
-        val screen = windowManager.screenInfo(context)
-        val (w, h) = WindowGeometry.clampSize(width, height, screen.width, screen.height, minWidth, minHeight, screen.topInset)
-        cardWidth = w
-        cardHeight = h
-        params.width = w + shadow * 2
-        params.height = h + shadow * 2
+    override fun previewContentSize(width: Int, height: Int) {
         // Stretch the current frame while dragging; the app is re-laid out once on release.
         texture.pivotX = 0f
         texture.pivotY = 0f
-        texture.scaleX = w / texture.width.coerceAtLeast(1).toFloat()
-        texture.scaleY = (h - titleHeight) / texture.height.coerceAtLeast(1).toFloat()
-        update()
+        texture.scaleX = width / texture.width.coerceAtLeast(1).toFloat()
+        texture.scaleY = height / texture.height.coerceAtLeast(1).toFloat()
     }
 
-    private fun commitResize() {
+    override fun commitContentSize(width: Int, height: Int) {
         texture.scaleX = 1f
         texture.scaleY = 1f
-        texture.layoutParams = FrameLayout.LayoutParams(cardWidth, cardHeight - titleHeight)
+        texture.layoutParams = FrameLayout.LayoutParams(width, height)
     }
 
-    fun bringToFront() {
-        if (closed || minimized || host.isTopWindow(this)) return
+    override fun beforeReattach() {
         reattaching = true
-        windowManager.removeViewImmediate(root)
-        windowManager.addView(root, params)
+    }
+
+    override fun afterReattach() {
         retainedTexture?.let { texture.setSurfaceTexture(it) }
         retainedTexture = null
         reattaching = false
-        host.onRaised(this)
     }
 
-    /** Hides the window but keeps the app running; a small chip brings it back. */
-    fun minimize() {
-        if (minimized || closed) return
-        endKeyboardFit()
-        keyboardTop = 0
-        minimized = true
-        card.animate().alpha(0f).scaleX(0.6f).scaleY(0.6f).setDuration(180)
-            .withEndAction {
-                if (!minimized || closed) return@withEndAction
-                params.alpha = 0f
-                params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                update()
-                showChip()
-            }
-            .start()
-    }
-
-    fun restore() {
-        if (!minimized || closed) return
-        minimized = false
-        removeChip()
-        params.alpha = 1f
-        params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-        update()
-        card.animate().alpha(1f).scaleX(1f).scaleY(1f)
-            .setDuration(220).setInterpolator(DecelerateInterpolator(1.8f)).start()
-        bringToFront()
-    }
-
-    /**
-     * Overlays are drawn above the keyboard, so make room while it is open: move up, and shrink if
-     * that is not enough. The virtual display keeps its size, because resizing it could restart the
-     * app and close the keyboard.
-     */
-    fun onKeyboard(top: Int) {
-        if (top == keyboardTop || closed || minimized) return
-        keyboardTop = top
-        if (top > 0) fitAbove(top) else endKeyboardFit()
-    }
-
-    private fun fitAbove(limit: Int) {
-        val home = beforeKeyboard ?: Point(params.x, params.y)
-        val topInset = windowManager.screenInfo(context).topInset
-        val scale = ((limit - topInset) / cardHeight.toFloat()).coerceIn(MIN_FIT, 1f)
-        val y = (home.y + shadow).coerceAtMost(limit - (cardHeight * scale).roundToInt()).coerceAtLeast(topInset)
-        if (scale == 1f && y == home.y + shadow) {
-            endKeyboardFit()
-            return
-        }
-        beforeKeyboard = home
-        applyFit(scale)
-        params.x = home.x + (cardWidth - (cardWidth * scale).roundToInt()) / 2
-        params.y = y - shadow
-        update()
-    }
-
-    /** Puts the window back the way it was before the keyboard opened. */
-    private fun endKeyboardFit() {
-        applyFit(1f)
-        beforeKeyboard?.let {
-            params.x = it.x
-            params.y = it.y
-        }
-        beforeKeyboard = null
-        update()
-    }
-
-    private fun applyFit(scale: Float) {
-        if (scale == fit) return
-        fit = scale
-        card.animate().cancel()
-        card.alpha = 1f
-        // The card keeps its layout size, so the app is not resized, and is only drawn smaller.
-        card.layoutParams = if (scale < 1f) {
-            FrameLayout.LayoutParams(cardWidth, cardHeight)
-        } else {
-            FrameLayout.LayoutParams(MATCH, MATCH)
-        }
-        card.pivotX = 0f
-        card.pivotY = 0f
-        card.scaleX = scale
-        card.scaleY = scale
-        if (scale == 1f) card.resetPivot()
-        params.width = (cardWidth * scale).roundToInt() + shadow * 2
-        params.height = (cardHeight * scale).roundToInt() + shadow * 2
-    }
-
-    /** Keeps the whole window on a turned screen, and puts it back when the screen turns back. */
-    fun onScreenChanged() {
-        val now = windowManager.screenInfo(context)
-        if (now == screen) return
-        screen = now
-        Log.i(TAG, "Fitting ${app.packageName} to a ${now.width}x${now.height} screen")
-        endKeyboardFit()
-        keyboardTop = 0
-        val bottom = now.height - now.bottomInset
-        val (w, h) = WindowGeometry.clampSize(chosen.width, chosen.height, now.width, bottom, minWidth, minHeight, now.topInset)
-        if (w != cardWidth || h != cardHeight) {
-            previewResize(w, h)
-            commitResize()
-        }
-        val placed = WindowGeometry.fitOnScreen(Bounds(chosen.x, chosen.y, w, h), now.width, bottom, now.topInset)
-        params.x = placed.x - shadow
-        params.y = placed.y - shadow
-        update()
-        chipParams?.let { positionChip(it) }
-    }
-
-    fun raiseChip() {
-        val view = chip ?: return
-        windowManager.removeViewImmediate(view)
-        windowManager.addView(view, chipParams)
-    }
-
-    private fun showChip() {
-        if (chip != null) return
-        val view = BubbleView(context, app.icon)
-        view.diameter = context.dp(46)
-        view.contentDescription = app.label
-        val viewParams = overlayParams(view.viewSize, view.viewSize, FLAGS_FLOATING, "FloatDeck:chip:${app.packageName}")
-        chip = view
-        chipParams = viewParams
-        positionChip(viewParams)
-        view.setOnClickListener { restore() }
-        var startX = 0
-        var startY = 0
-        val drag = DragListener(
-            context,
-            onStart = {
-                startX = viewParams.x
-                startY = viewParams.y
-            },
-            onDrag = { dx, dy ->
-                viewParams.x = startX + dx
-                viewParams.y = startY + dy
-                windowManager.updateViewLayout(view, viewParams)
-            },
-            onEnd = {},
-            onLongPress = { view.post { close() } },
-        )
-        view.setOnTouchListener(drag)
-        view.scaleX = 0.3f
-        view.scaleY = 0.3f
-        windowManager.addView(view, viewParams)
-        view.animate().scaleX(1f).scaleY(1f).setDuration(200).start()
-    }
-
-    private fun positionChip(viewParams: WindowManager.LayoutParams) {
-        val screen = windowManager.screenInfo(context)
-        val size = viewParams.width
-        viewParams.x = screen.width - size + context.dp(4)
-        viewParams.y = (screen.height * 0.42f).roundToInt() + host.minimizedSlot(this) * (size - context.dp(4))
-        if (chip?.isAttachedToWindow == true) windowManager.updateViewLayout(chip, viewParams)
-    }
-
-    private fun removeChip() {
-        chip?.let { runCatching { windowManager.removeView(it) } }
-        chip = null
-        chipParams = null
-    }
-
-    private fun update() {
-        if (root.isAttachedToWindow) windowManager.updateViewLayout(root, params)
-    }
-
-    fun close() {
-        if (closed) return
+    override fun onClosing() {
         Log.i(TAG, "Closing ${app.packageName} on display $displayId")
-        closed = true
         awaitingReturn?.cancel()
-        removeChip()
-        val finish = Runnable {
-            releaseSession()
-            runCatching { windowManager.removeViewImmediate(root) }
-            host.onClosed(this)
-        }
-        if (minimized || !root.isAttachedToWindow) {
-            finish.run()
-        } else {
-            card.animate().alpha(0f).scaleX(0.9f).scaleY(0.9f).setDuration(150).withEndAction(finish).start()
-        }
     }
 
-    /** Synchronous teardown, used when the service is destroyed. */
-    fun dispose() {
-        closed = true
-        awaitingReturn?.cancel()
-        removeChip()
+    override fun release() {
         releaseSession()
-        runCatching { windowManager.removeViewImmediate(root) }
     }
 
     // endregion
@@ -643,7 +284,7 @@ internal class FloatingWindow(
 
     private fun showFailure() {
         status.text = context.getString(R.string.window_failed)
-        status.setBackgroundColor(0xF0141722.toInt())
+        status.setBackgroundColor(statusColor())
         status.visibility = View.VISIBLE
         status.setOnClickListener {
             status.setOnClickListener(null)
@@ -825,7 +466,7 @@ internal class FloatingWindow(
 
     private fun awaitReturn(taskIds: Set<Int>) {
         status.text = context.getString(R.string.window_away, app.label)
-        status.setBackgroundColor(COLOR_SURFACE)
+        status.setBackgroundColor(statusColor())
         status.visibility = View.VISIBLE
         status.setOnClickListener { returnTasks(taskIds) }
         awaitingReturn = scope.launch {
@@ -906,14 +547,6 @@ internal class FloatingWindow(
     // endregion
 
     private companion object {
-        const val TAG = "FloatDeck"
-        const val MATCH = FrameLayout.LayoutParams.MATCH_PARENT
-        const val WRAP = FrameLayout.LayoutParams.WRAP_CONTENT
-        const val COLOR_SURFACE = 0xFF141722.toInt()
-        const val COLOR_TITLE = 0xFF1A1E2C.toInt()
-        const val COLOR_ON_SURFACE = 0xFFF1F2F8.toInt()
-        const val COLOR_MUTED = 0xFF9DA3B8.toInt()
-        const val MIN_FIT = 0.25f
         const val PERMISSION_CONTROLLER = ".permissioncontroller"
         const val FIRST_RUN_MS = 10_000L
         const val MISSING_POLLS = 3
@@ -928,9 +561,13 @@ internal class ResizeGripDrawable(context: Context) : Drawable() {
     private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
         strokeWidth = context.dpF(2f)
         strokeCap = android.graphics.Paint.Cap.ROUND
-        color = 0xCCFFFFFF.toInt()
         setShadowLayer(context.dpF(2f), 0f, 0f, 0x99000000.toInt())
     }
+    var color: Int
+        get() = paint.color
+        set(value) {
+            paint.color = value
+        }
     private val inset = context.dpF(8f)
     private val step = context.dpF(5f)
 

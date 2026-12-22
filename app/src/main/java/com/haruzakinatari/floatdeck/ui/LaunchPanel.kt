@@ -55,6 +55,7 @@ import com.haruzakinatari.floatdeck.ui.components.AppTile
 import com.haruzakinatari.floatdeck.ui.components.BrandMark
 import com.haruzakinatari.floatdeck.ui.components.QuietButton
 import com.haruzakinatari.floatdeck.ui.components.SearchField
+import com.haruzakinatari.floatdeck.ui.components.WebShortcutRow
 import com.haruzakinatari.floatdeck.ui.components.SectionTitle
 import com.haruzakinatari.floatdeck.ui.components.matching
 import com.haruzakinatari.floatdeck.ui.theme.DeckColors
@@ -67,6 +68,7 @@ fun LaunchPanel(
     dismissing: Boolean,
     onDismiss: () -> Unit,
     onLaunch: (AppEntry) -> Unit,
+    onOpenWeb: (String) -> Unit,
     onOpenDeck: () -> Unit,
 ) {
     val settings by deck.settings.state.collectAsStateWithLifecycle()
@@ -140,6 +142,11 @@ fun LaunchPanel(
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(bottom = 8.dp),
             ) {
+                if (query.isBlank()) {
+                    item(key = "web", span = { GridItemSpan(maxLineSpan) }) {
+                        WebShortcutRow(onOpenWeb, tagPrefix = "panel-web")
+                    }
+                }
                 if (pinned.isNotEmpty() && query.isBlank()) {
                     item(key = "pinned-title", span = { GridItemSpan(maxLineSpan) }) {
                         SectionTitle(stringResource(R.string.pinned_title))

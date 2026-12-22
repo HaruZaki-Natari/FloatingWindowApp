@@ -28,16 +28,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  images:
-    name: List emulator images
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - run: |
-          list=$("$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --list 2>/dev/null |
-            grep -oE 'system-images;android-(3[5-9]|4[0-9])[^ ]*;google_apis[^ ]*;x86_64' | sort -u | tr '\n' ' ')
-          echo "::notice title=E2E-IMAGES::$list"
-
   apks:
     name: Build APKs
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
