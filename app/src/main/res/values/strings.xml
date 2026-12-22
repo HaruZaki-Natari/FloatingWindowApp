@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">FloatDeck</string>
+    <string name="tile_label">Float bubble</string>
+
+    <!-- Notification -->
+    <string name="channel_floating_name">Floating controls</string>
+    <string name="channel_floating_desc">Shown while the bubble or a floating window is active.</string>
+    <string name="notification_title">FloatDeck is running</string>
+    <string name="notification_text">Tap to open your apps in floating windows</string>
+    <string name="notification_action_stop">Close all</string>
+
+    <!-- Home -->
+    <string name="home_tagline">Every app, floating.</string>
+    <string name="settings">Settings</string>
+    <string name="bubble_title">Floating bubble</string>
+    <string name="bubble_subtitle_on">Active · tap the bubble anywhere to launch</string>
+    <string name="bubble_subtitle_off">Turn on to launch apps from any screen</string>
+    <string name="setup_title">Finish setup</string>
+    <string name="permission_overlay_title">Display over other apps</string>
+    <string name="permission_overlay_desc">Required to draw the bubble and floating windows.</string>
+    <string name="permission_notification_title">Notifications</string>
+    <string name="permission_notification_desc">Optional: shows quick controls while floating.</string>
+    <string name="action_allow">Allow</string>
+    <string name="engine_setup_title">Set up a window engine</string>
+    <string name="engine_setup_desc">Choose how apps are placed into floating windows.</string>
+    <string name="engine_ready">Window engine</string>
+    <string name="engine_name_shizuku">Shizuku windows</string>
+    <string name="engine_name_system">System pop-up view</string>
+    <string name="engine_status_ready">Ready</string>
+    <string name="action_set_up">Set up</string>
+    <string name="action_change">Change</string>
+    <string name="pinned_title">Pinned</string>
+    <string name="all_apps_title">All apps</string>
+    <string name="search_hint">Search apps</string>
+    <string name="no_apps_found">No apps match your search</string>
+    <string name="menu_open_floating">Open floating</string>
+    <string name="menu_open_normally">Open normally</string>
+    <string name="menu_pin">Pin to quick launch</string>
+    <string name="menu_unpin">Unpin</string>
+    <string name="menu_app_info">App info</string>
+
+    <!-- Engine setup sheet -->
+    <string name="sheet_title">Window engine</string>
+    <string name="sheet_shizuku_badge">Recommended</string>
+    <string name="sheet_shizuku_desc">True floating windows that stay on top, with resize, minimize and several apps at once. No root needed.</string>
+    <string name="shizuku_step_install">Install the free Shizuku app</string>
+    <string name="shizuku_step_start">Open Shizuku and start it with Wireless debugging</string>
+    <string name="shizuku_step_allow">Allow FloatDeck to use Shizuku</string>
+    <string name="action_get_shizuku">Get Shizuku</string>
+    <string name="action_open_shizuku">Open Shizuku</string>
+    <string name="action_grant_access">Grant access</string>
+    <string name="shizuku_reboot_note">Without root, Shizuku must be started again after each reboot.</string>
+    <string name="shizuku_unsupported">Please update the Shizuku app to a newer version.</string>
+    <string name="sheet_system_desc">Uses your phone\'s own freeform mode. Works out of the box on Samsung and some other phones; others need \"Freeform windows\" in Developer options and a reboot.</string>
+    <string name="action_developer_options">Developer options</string>
+    <string name="action_enable_with_shizuku">Enable via Shizuku</string>
+    <string name="freeform_enabled_reboot">Freeform enabled. Reboot your phone to apply.</string>
+    <string name="system_ready_note">Your phone reports freeform support.</string>
+    <string name="system_missing_note">Freeform support is not enabled yet.</string>
+
+    <!-- Settings screen -->
+    <string name="section_engine">Window engine</string>
+    <string name="engine_auto">Automatic</string>
+    <string name="engine_auto_desc">Shizuku when ready, otherwise system pop-up view</string>
+    <string name="engine_shizuku_desc">Custom windows that stay on top</string>
+    <string name="engine_system_desc">Native freeform / pop-up view</string>
+    <string name="section_windows">Floating windows</string>
+    <string name="window_size">Window size</string>
+    <string name="size_compact">Compact</string>
+    <string name="size_medium">Medium</string>
+    <string name="size_large">Large</string>
+    <string name="content_scale">Content scale</string>
+    <string name="content_scale_desc">Smaller values fit more content in the window</string>
+    <string name="section_bubble">Bubble</string>
+    <string name="bubble_size">Bubble size</string>
+    <string name="size_small">Small</string>
+    <string name="bubble_opacity">Idle opacity</string>
+    <string name="start_on_boot">Start bubble after reboot</string>
+    <string name="section_about">About</string>
+    <string name="about_version">Version</string>
+    <string name="about_source">Source code and releases</string>
+    <string name="about_licenses">Plus Jakarta Sans (OFL) · Shizuku API (Apache 2.0) · AndroidX (Apache 2.0)</string>
+
+    <!-- Overlay -->
+    <string name="panel_title">Quick launch</string>
+    <string name="panel_manage">Open FloatDeck</string>
+    <string name="action_close">Close</string>
+    <string name="action_back">Back</string>
+    <string name="action_minimize">Minimize</string>
+    <string name="action_maximize">Full screen</string>
+    <string name="action_resize">Resize</string>
+    <string name="window_loading">Opening…</string>
+    <string name="window_failed">This app couldn\'t open in a window.\nTap to try again.</string>
+    <string name="bubble_description">FloatDeck bubble</string>
+
+    <!-- Messages -->
+    <string name="toast_need_overlay">Allow \"Display over other apps\" first</string>
+    <string name="toast_need_engine">Set up a window engine first</string>
+    <string name="toast_launch_failed">Couldn\'t open %1$s</string>
+    <string name="toast_shizuku_stopped">Shizuku stopped. Floating windows were closed.</string>
+    <string name="toast_max_windows">Close a window before opening another one</string>
+</resources>
