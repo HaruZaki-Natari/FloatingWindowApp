@@ -306,8 +306,10 @@ def already_running():
     key("KEYCODE_HOME")
     time.sleep(2)
     e2e.open_from_list(clock)
-    opened = wait_for(lambda: in_bubble(clock), 20)
-    time.sleep(2)
+    wait_for(lambda: in_bubble(clock), 20)
+    # From Android 14 the app is closed and bubbled afresh, so look once it has settled.
+    time.sleep(6)
+    opened = wait_for(lambda: in_bubble(clock), 10)
     screenshot("already-running")
     record("an app that was already open moves into a bubble", started and opened,
            f"{before} -> {describe(clock)}")

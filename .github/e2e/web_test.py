@@ -26,7 +26,7 @@ YOUTUBE = "FloatDeck:web:youtube.com"
 PAGE = """<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Test page</title>
 <style>body{margin:0;font:18px sans-serif}
-.row{position:absolute;left:10px;right:10px;height:48px;font-size:18px;box-sizing:border-box}</style>
+.row{position:absolute;left:10px;width:calc(100% - 20px);height:48px;font-size:18px;box-sizing:border-box}</style>
 <input class="row" style="top:8px" id="name" aria-label="Name" autocomplete="off">
 <select class="row" style="top:64px" id="fruit"><option>Apple</option><option>Banana</option><option>Cherry</option></select>
 <input class="row" style="top:120px" id="day" type="date">
@@ -97,8 +97,7 @@ def page_point(y):
 
 
 def focused_window():
-    match = re.search(r"mCurrentFocus=Window\{\S+ \S+ ([^}]*)\}", shell("dumpsys window windows"))
-    return match.group(1) if match else ""
+    return " ".join(re.findall(r"mCurrentFocus=Window\{\S+ \S+ ([^}]*)\}", shell("dumpsys window")))
 
 
 def alive():
@@ -261,8 +260,25 @@ def minimize_maximize():
     record("and back to the size it was", card() == before, f"{before} -> {card()}")
 
 
+def chip_of(title):
+    return title.replace("FloatDeck:", "FloatDeck:chip:")
+
+
+def minimize(title):
+    tap(*title_button(2, title))
+    wait_for(lambda: e2e.frame_of(chip_of(title)), 8)
+    time.sleep(1)
+
+
+def restore(title):
+    tap(*e2e.center(e2e.frame_of(chip_of(title))))
+    wait_for(lambda: e2e.frame_of(chip_of(title)) is None, 8)
+    time.sleep(1)
+
+
 @e2e.step("YouTube in a second window")
 def youtube():
+    minimize(WINDOW)  # it would be in the way of the shortcut
     e2e.open_app()
     tap_node(e2e.scroll_until("web:youtube"))
     shown = wait_for(lambda: e2e.showing(YOUTUBE), 20)
@@ -270,23 +286,17 @@ def youtube():
     key("KEYCODE_HOME")
     time.sleep(3)
     screenshot("youtube")
-    record("YouTube opens in its own window", shown and e2e.showing(WINDOW), str(card(YOUTUBE)))
-
-
-def drag_to(title, top_fraction):
-    """Drags a window by its title bar so that its top is at this fraction of the screen's height."""
-    left, top, _, _ = card(title)
-    y = int(e2e.SCREEN[1] * top_fraction)
-    e2e.swipe(left + e2e.dp(70), top + e2e.dp(22), left + e2e.dp(70), y + e2e.dp(22), 500)
-    time.sleep(1.2)
+    restore(WINDOW)
+    screenshot("two-windows")
+    record("YouTube opens in its own window", shown and e2e.showing(WINDOW) and e2e.showing(YOUTUBE),
+           str(card(YOUTUBE)))
 
 
 @e2e.step("themes")
 def themes():
-    # Out of the way of the theme picker.
-    for title in (WINDOW, YOUTUBE):
-        drag_to(title, 0.62)
     for theme in ("daylight", "sakura"):
+        for title in (WINDOW, YOUTUBE):  # out of the way of the theme picker, top one first
+            minimize(title)
         e2e.open_app()
         tap_node(wait_node("settings", timeout=15))
         time.sleep(1.5)
@@ -297,10 +307,10 @@ def themes():
         screenshot(f"home-{theme}")
         key("KEYCODE_HOME")
         time.sleep(2)
+        for title in (YOUTUBE, WINDOW):
+            restore(title)
         screenshot(f"windows-{theme}")
     record("themes change with the windows open", alive() and e2e.showing(WINDOW) and e2e.showing(YOUTUBE))
-    for title in (WINDOW, YOUTUBE):
-        drag_to(title, 0.2)
 
 
 @e2e.step("close")

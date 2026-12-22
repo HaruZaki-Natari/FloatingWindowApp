@@ -3,7 +3,6 @@ package com.haruzakinatari.floatdeck.overlay
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -127,8 +126,12 @@ internal class WebWindow(
         root.onBack = ::back
         root.onFocusChange = { focused -> if (focused && address.isFocused) showKeyboard() }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            // Look only once the window has settled: while it moves, the insets, its size and
+            // its position can each be from a different moment.
+            val follow = Runnable { followKeyboard() }
             root.setOnApplyWindowInsetsListener { _, insets ->
-                followKeyboard(insets)
+                root.removeCallbacks(follow)
+                root.post(follow)
                 insets
             }
         }
@@ -287,15 +290,19 @@ internal class WebWindow(
     private fun inputMethods() = context.getSystemService(InputMethodManager::class.java)
 
     @RequiresApi(Build.VERSION_CODES.R)
-    private fun followKeyboard(insets: WindowInsets) {
-        if (!insets.isVisible(WindowInsets.Type.ime())) {
+    private fun followKeyboard() {
+        val insets = root.rootWindowInsets ?: return
+        if (closed || !insets.isVisible(WindowInsets.Type.ime())) {
             onKeyboard(0)
             return
         }
         val overlap = insets.getInsets(WindowInsets.Type.ime()).bottom
         if (overlap <= 0) return
         val screen = windowManager.screenInfo(context)
-        onKeyboard(minOf(params.y + params.height, screen.height) - overlap)
+        // Where the window is now; params may already be ahead of it.
+        val place = IntArray(2)
+        root.getLocationOnScreen(place)
+        onKeyboard(minOf(place[1] + root.height, screen.height) - overlap)
     }
 
     /** A page reflows without losing anything, so it really shrinks above the keyboard. */
@@ -587,8 +594,9 @@ internal class WebWindow(
 
     private companion object {
         /**
-         * Date and colour fields and multiple selections open dialogs, which a window without an
-         * activity can't show (the app would crash). Turn them into plain fields.
+         * A window without an activity can't open the dialogs and pop-ups some fields need. Date
+         * and colour fields become plain fields, multiple selections single ones, and a drop-down
+         * list shows its choices inside the page.
          */
         const val PICKER_GUARD = """(() => {
   if (window.__floatdeck) return;
@@ -602,25 +610,79 @@ internal class WebWindow(
     }
   };
   ['touchstart', 'mousedown', 'focus'].forEach((name) => document.addEventListener(name, tame, true));
+
+  let sheet = null;
+  const close = () => {
+    if (sheet) sheet.remove();
+    sheet = null;
+  };
+  const make = (tag, style, text) => {
+    const element = document.createElement(tag);
+    element.style.cssText = style;
+    if (text) element.textContent = text;
+    return element;
+  };
+  const fill = 'position:fixed;top:0;left:0;right:0;bottom:0;';
+  const choose = (select) => {
+    close();
+    const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+    sheet = make('div', fill + 'z-index:2147483647');
+    const back = make('div', fill + 'display:flex;align-items:center;justify-content:center;' +
+      'background:rgba(0,0,0,.55)');
+    const list = make('div', 'width:84%;max-height:84%;overflow:auto;border-radius:12px;padding:6px 0;' +
+      (dark ? 'background:#22252f;color:#fff' : 'background:#fff;color:#111'));
+    let group = null;
+    Array.from(select.options).forEach((option, index) => {
+      const parent = option.parentElement;
+      if (parent && parent.tagName === 'OPTGROUP' && parent !== group) {
+        group = parent;
+        list.appendChild(make('div', 'padding:10px 16px 4px;font:12px sans-serif;opacity:.6', parent.label));
+      }
+      const current = index === select.selectedIndex;
+      const item = make('button', 'display:block;width:100%;border:0;margin:0;padding:12px 16px;' +
+        'text-align:left;font:16px sans-serif;color:inherit;' +
+        'background:' + (current ? 'rgba(128,128,128,.3)' : 'transparent') +
+        (option.disabled ? ';opacity:.4' : ''), option.label);
+      item.type = 'button';
+      item.disabled = option.disabled;
+      item.addEventListener('click', (event) => {
+        event.stopPropagation();
+        close();
+        if (current) return;
+        select.selectedIndex = index;
+        select.dispatchEvent(new Event('input', {bubbles: true}));
+        select.dispatchEvent(new Event('change', {bubbles: true}));
+      });
+      list.appendChild(item);
+    });
+    back.addEventListener('click', (event) => {
+      event.stopPropagation();
+      close();
+    });
+    back.appendChild(list);
+    sheet.attachShadow({mode: 'open'}).appendChild(back);
+    (document.fullscreenElement || document.body || document.documentElement).appendChild(sheet);
+  };
+  document.addEventListener('mousedown', (event) => {
+    const target = event.composedPath()[0];
+    const select = target && target.closest && target.closest('select');
+    if (!select || select.multiple || select.disabled) return;
+    event.preventDefault();
+    // After the rest of the tap, so that it doesn't land on a choice.
+    setTimeout(() => choose(select), 0);
+  }, true);
 })();"""
     }
 }
 
-/**
- * WebView shows a page's drop-down lists in a dialog on phones, which a window without an activity
- * can't open, and as a list next to the field on large screens. Ask for the latter.
- */
+/** WebView tells pages whether to be light or dark by its context's theme. */
 private fun browserContext(base: Context): Context {
-    val large = Configuration().apply {
-        fontScale = 0f
-        smallestScreenWidthDp = 600
-    }
     val theme = if (DeckColors.palette.isLight) {
         android.R.style.Theme_Material_Light
     } else {
         android.R.style.Theme_Material
     }
-    return ContextThemeWrapper(base.createConfigurationContext(large), theme)
+    return ContextThemeWrapper(base, theme)
 }
 
 /** A round badge for a site, until the site shows its own icon. */

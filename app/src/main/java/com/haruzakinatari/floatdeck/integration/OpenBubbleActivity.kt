@@ -26,6 +26,7 @@ class OpenBubbleActivity : Activity() {
 
     private val handler = Handler(Looper.getMainLooper())
     private var started = false
+    private var retried = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -59,6 +60,10 @@ class OpenBubbleActivity : Activity() {
             finish()
             return
         }
+        bubble(component)
+    }
+
+    private fun bubble(component: ComponentName) {
         val since = System.currentTimeMillis()
         try {
             AppBubbles.post(this, component)
@@ -77,11 +82,37 @@ class OpenBubbleActivity : Activity() {
      */
     private fun awaitBubble(component: ComponentName, since: Long, deadline: Long) {
         when {
-            AppBubbles.hasBubbled(this, component, since) -> finish()
+            AppBubbles.hasBubbled(this, component, since) ->
+                watchBubble(component, since, until = SystemClock.uptimeMillis() + SETTLE_MS)
             SystemClock.uptimeMillis() < deadline ->
                 handler.postDelayed({ awaitBubble(component, since, deadline) }, CHECK_INTERVAL_MS)
             else -> openNormally(component)
         }
+    }
+
+    /**
+     * On Android 14 and newer, an app that was already open can't move into a bubble: Android
+     * closes the app and takes the new bubble away again. With the app closed, a second try works.
+     */
+    private fun watchBubble(component: ComponentName, since: Long, until: Long) {
+        when {
+            !AppBubbles.hasBubbled(this, component, since) -> {
+                if (retried) {
+                    openNormally(component)
+                } else {
+                    retried = true
+                    handler.postDelayed({ bubble(component) }, RETRY_DELAY_MS)
+                }
+            }
+            SystemClock.uptimeMillis() < until ->
+                handler.postDelayed({ watchBubble(component, since, until) }, CHECK_INTERVAL_MS)
+            else -> finish()
+        }
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
+        super.onDestroy()
     }
 
     private fun openNormally(component: ComponentName) {
@@ -97,6 +128,9 @@ class OpenBubbleActivity : Activity() {
         private const val CHECK_INTERVAL_MS = 50L
         /** Android normally decides within a few hundred milliseconds. */
         private const val DECISION_TIMEOUT_MS = 1_500L
+        /** How long a new bubble is watched in case Android takes it away again. */
+        private const val SETTLE_MS = 2_000L
+        private const val RETRY_DELAY_MS = 250L
 
         fun intent(context: Context, component: ComponentName): Intent =
             Intent(context, OpenBubbleActivity::class.java)
