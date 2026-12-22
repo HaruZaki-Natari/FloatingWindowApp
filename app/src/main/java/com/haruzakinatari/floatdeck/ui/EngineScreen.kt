@@ -159,6 +159,7 @@ fun EngineScreen(deck: FloatDeckApp, onBack: () -> Unit) {
             }
             Spacer(Modifier.height(10.dp))
             Text(stringResource(R.string.shizuku_reboot_note), style = MaterialTheme.typography.bodySmall, color = DeckColors.Muted)
+            Text(stringResource(R.string.shizuku_blocked_note), style = MaterialTheme.typography.bodySmall, color = DeckColors.Muted)
         }
 
         Spacer(Modifier.height(12.dp))

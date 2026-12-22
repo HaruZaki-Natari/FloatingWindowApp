@@ -51,6 +51,7 @@
     <string name="action_open_shizuku">Open Shizuku</string>
     <string name="action_grant_access">Grant access</string>
     <string name="shizuku_reboot_note">Without root, Shizuku must be started again after each reboot.</string>
+    <string name="shizuku_blocked_note">Settings pages and permission prompts can\'t float: Android hides overlays there, so they open full screen.</string>
     <string name="shizuku_unsupported">Please update the Shizuku app to a newer version.</string>
     <string name="sheet_system_desc">Uses your phone\'s own freeform mode. Works out of the box on Samsung and some other phones; others need \"Freeform windows\" in Developer options and a reboot.</string>
     <string name="action_developer_options">Developer options</string>
@@ -93,6 +94,7 @@
     <string name="window_loading">Opening…</string>
     <string name="window_failed">This app couldn\'t open in a window.\nTap to try again.</string>
     <string name="bubble_description">FloatDeck bubble</string>
+    <string name="window_away">%1$s is open full screen.\nTap to bring it back.</string>
 
     <!-- Messages -->
     <string name="toast_need_overlay">Allow \"Display over other apps\" first</string>
@@ -100,4 +102,7 @@
     <string name="toast_launch_failed">Couldn\'t open %1$s</string>
     <string name="toast_shizuku_stopped">Shizuku stopped. Floating windows were closed.</string>
     <string name="toast_max_windows">Close a window before opening another one</string>
+    <string name="toast_floating_paused">Android hides floating windows on this screen. %1$s will return to its window afterwards.</string>
+    <string name="toast_floating_not_allowed">%1$s doesn\'t allow floating windows over it, so it opened full screen.</string>
+    <string name="toast_floating_closed">%1$s doesn\'t allow floating windows over it, so its window was closed.</string>
 </resources>

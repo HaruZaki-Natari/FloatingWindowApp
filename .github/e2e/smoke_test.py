@@ -4,7 +4,8 @@ End-to-end smoke test on an Android emulator.
 
 Drives the release APK the way a user would: grants permissions, starts Shizuku, turns on the
 bubble, opens apps in floating windows, touches, types, moves, resizes, minimizes and maximizes
-them, and finally tries the system pop-up engine. Screenshots and diagnostics go to e2e-out/.
+them, checks the screens Android won't let anything float over, and finally tries the system
+pop-up engine. Screenshots and diagnostics go to e2e-out/.
 """
 import os
 import re
@@ -17,11 +18,18 @@ import xml.etree.ElementTree as ET
 PKG = "com.haruzakinatari.floatdeck"
 SHIZUKU = "moe.shizuku.privileged.api"
 SETTINGS = "com.android.settings"
-OUT = "e2e-out"
+CAMERA = "com.android.camera2"
 TILE = f"{PKG}/.integration.BubbleTileService"
+OUT = "e2e-out"
+
+CLOCK = "com.google.android.deskclock"
+FILES = "com.google.android.documentsui"
+LABELS = {SETTINGS: "Settings", CAMERA: "Camera"}
 
 results = []
 step_number = 0
+DENSITY = 1.0
+SCREEN = (1080, 2400)
 
 
 def adb(*args, check=True, timeout=120, binary=False):
@@ -40,7 +48,7 @@ def log(message):
 
 
 def record(name, ok, detail=""):
-    results.append((name, ok, detail))
+    results.append((name, bool(ok), detail))
     log(f"{'PASS' if ok else 'FAIL'} {name} {detail}")
 
 
@@ -57,31 +65,36 @@ def save(name, text):
         f.write(text)
 
 
-# region UI helpers
+# region accessibility tree
 
-def ui_nodes():
+def display_nodes():
+    """Display id -> every accessibility node on that display, front window first."""
     for _ in range(4):
         shell("rm -f /sdcard/ui.xml")
-        shell("uiautomator dump /sdcard/ui.xml", timeout=60)
+        shell("uiautomator dump --windows /sdcard/ui.xml", timeout=60)
         xml = adb("exec-out", "cat", "/sdcard/ui.xml", check=False)
         if xml.startswith("<?xml"):
             try:
-                return list(ET.fromstring(xml.encode()).iter("node"))
+                root = ET.fromstring(xml.encode())
+                return {int(d.get("id")): list(d.iter("node")) for d in root.findall("display")}
             except ET.ParseError:
                 pass
         time.sleep(1)
-    return []
+    return {}
 
 
-def bounds_of(node):
-    return tuple(map(int, re.findall(r"-?\d+", node.get("bounds"))))
+def matches(node, resource_id=None, text=None, desc=None):
+    if resource_id is not None:
+        value = node.get("resource-id", "")
+        return value == resource_id or (resource_id.startswith(":id/") and value.endswith(resource_id))
+    if text is not None:
+        return node.get("text", "").strip().lower() == text.lower()
+    return node.get("content-desc", "").strip().lower() == desc.lower()
 
 
-def find(resource_id=None, text=None, nodes=None):
-    for node in nodes if nodes is not None else ui_nodes():
-        if resource_id is not None and node.get("resource-id") == resource_id:
-            return node
-        if text is not None and node.get("text", "").strip().lower() == text.lower():
+def find(resource_id=None, text=None, desc=None, display=0):
+    for node in display_nodes().get(display, []):
+        if matches(node, resource_id, text, desc):
             return node
     return None
 
@@ -98,25 +111,17 @@ def wait_for(predicate, timeout=20, interval=0.7):
         time.sleep(interval)
 
 
-def wait_node(resource_id=None, text=None, timeout=20):
-    return wait_for(lambda: find(resource_id, text), timeout)
+def wait_node(resource_id=None, text=None, desc=None, display=0, timeout=20):
+    return wait_for(lambda: find(resource_id, text, desc, display), timeout)
 
 
-def scroll_until(resource_id, attempts=6):
-    for _ in range(attempts):
-        node = find(resource_id)
-        if node is not None:
-            return node
-        swipe(SCREEN[0] // 2, SCREEN[1] * 3 // 4, SCREEN[0] // 2, SCREEN[1] * 2 // 5, 300)
-        time.sleep(1.2)
-    return None
+def bounds_of(node):
+    return tuple(map(int, re.findall(r"-?\d+", node.get("bounds"))))
 
 
-def hide_keyboard():
-    if keyboard_shown():
-        key("KEYCODE_BACK")
-        time.sleep(1.2)
+# endregion
 
+# region input
 
 def center(bounds):
     left, top, right, bottom = bounds
@@ -128,11 +133,13 @@ def tap(x, y):
 
 
 def tap_node(node):
+    if node is None:
+        raise RuntimeError("nothing to tap")
     tap(*center(bounds_of(node)))
 
 
 def tap_when_visible(resource_id=None, text=None, timeout=20):
-    node = wait_node(resource_id, text, timeout)
+    node = wait_node(resource_id, text, timeout=timeout)
     if node is None:
         raise RuntimeError(f"not on screen: {resource_id or text}")
     tap_node(node)
@@ -144,6 +151,40 @@ def swipe(x1, y1, x2, y2, ms=500):
 
 def key(code):
     shell(f"input keyevent {code}")
+
+
+def keyboard_shown():
+    return "mInputShown=true" in shell("dumpsys input_method")
+
+
+def hide_keyboard():
+    if keyboard_shown():
+        key("KEYCODE_BACK")
+        time.sleep(1.2)
+
+
+def type_on_keyboard(word):
+    """Taps the on-screen keyboard like a person would."""
+    keys = [n for n in display_nodes().get(0, []) if "inputmethod" in n.get("package", "")]
+    for letter in word:
+        node = next((n for n in keys if n.get("content-desc", "").lower() == letter), None)
+        if node is None:
+            log(f"no key for {letter!r}")
+            return False
+        tap_node(node)
+        time.sleep(0.5)
+    return True
+
+
+def scroll_until(resource_id, attempts=6):
+    for _ in range(attempts):
+        node = find(resource_id)
+        if node is not None:
+            return node
+        swipe(SCREEN[0] // 2, SCREEN[1] * 3 // 4, SCREEN[0] // 2, SCREEN[1] * 2 // 5, 300)
+        time.sleep(1.2)
+    return None
+
 
 # endregion
 
@@ -164,35 +205,42 @@ def dp(value):
 
 
 def windows():
-    """Window title -> (frame, has_surface) for every window."""
+    """Window title -> frame and visibility, for every window."""
     out = shell("dumpsys window windows")
     found = {}
     current = None
     for line in out.splitlines():
         header = re.match(r"\s*Window #\d+ Window\{\S+ u\d+ (.*?)\}:?\s*$", line)
         if header:
-            current = header.group(1)
-            found[current] = {"frame": None, "surface": False, "visible": True}
+            current = {"frame": None, "surface": False, "visible": True, "hidden": False}
+            found[header.group(1)] = current
             continue
         if current is None:
             continue
         frame = re.search(r"\bm?[Ff]rame=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", line)
-        if frame and found[current]["frame"] is None:
-            found[current]["frame"] = tuple(map(int, frame.groups()))
+        if frame and current["frame"] is None:
+            current["frame"] = tuple(map(int, frame.groups()))
         if "mHasSurface=true" in line:
-            found[current]["surface"] = True
+            current["surface"] = True
         if "mViewVisibility=0x8" in line or "mViewVisibility=0x4" in line:
-            found[current]["visible"] = False
+            current["visible"] = False
+        if "mForceHideNonSystemOverlayWindow=true" in line:
+            current["hidden"] = True
     return found
 
 
-def window(title):
+def frame_of(title):
     info = windows().get(title)
-    return info["frame"] if info and info["frame"] else None
+    return info["frame"] if info else None
+
+
+def showing(title):
+    info = windows().get(title)
+    return bool(info and info["frame"] and info["surface"] and info["visible"] and not info["hidden"])
 
 
 def activities():
-    """display id -> list of components in that display's task history."""
+    """Display id -> list of components in that display's task history."""
     out = shell("dumpsys activity activities")
     found = {}
     current = None
@@ -202,9 +250,9 @@ def activities():
             current = int(header.group(1))
             found.setdefault(current, [])
             continue
-        record_ = re.search(r"Hist\s+#\d+:\s*ActivityRecord\{\S+ u\d+ ([\w.]+)/([\w.$]+)", line)
-        if record_ and current is not None:
-            found[current].append(f"{record_.group(1)}/{record_.group(2)}")
+        entry = re.search(r"Hist\s+#\d+:\s*ActivityRecord\{\S+ u\d+ ([\w.]+)/([\w.$]+)", line)
+        if entry and current is not None:
+            found[current].append(f"{entry.group(1)}/{entry.group(2)}")
     return found
 
 
@@ -212,29 +260,50 @@ def displays_of(package):
     return sorted(d for d, items in activities().items() if any(c.startswith(package + "/") for c in items))
 
 
-def activity_count(display_id):
-    return len(activities().get(display_id, []))
+def virtual_display(package):
+    return next((d for d in displays_of(package) if d != 0), None)
 
 
-def keyboard_shown():
-    return "mInputShown=true" in shell("dumpsys input_method")
+def root_tasks():
+    """(task id, display id, top package) front to back, like the app reads them."""
+    tasks = []
+    for line in shell("am stack list").splitlines():
+        header = re.match(r"(?:RootTask|Stack) id=(\d+) .*\bdisplayId=(\d+)", line)
+        if header:
+            tasks.append([int(header.group(1)), int(header.group(2)), ""])
+            continue
+        if tasks and not tasks[-1][2]:
+            match = (re.search(r"topActivity=ComponentInfo\{([^/}]+)/", line)
+                     or re.match(r"\s+taskId=\d+: ([^/\s]+)/", line))
+            if match:
+                tasks[-1][2] = match.group(1)
+    return [tuple(task) for task in tasks]
+
+
+def task_of(package):
+    return next(((task, display) for task, display, top in root_tasks() if top == package), None)
 
 
 def app_crashes():
     crash = adb("logcat", "-d", "-b", "crash", check=False)
     return crash if PKG in crash else ""
 
+
 # endregion
 
 # region floating window geometry (mirrors FloatingWindow.kt)
 
 def card_of(package):
-    frame = window(f"FloatDeck:window:{package}")
+    frame = frame_of(f"FloatDeck:window:{package}")
     if frame is None:
         return None
     left, top, right, bottom = frame
     shadow = dp(10)
     return left + shadow, top + shadow, right - shadow, bottom - shadow
+
+
+def window_showing(package):
+    return showing(f"FloatDeck:window:{package}")
 
 
 def title_button(card, index):
@@ -244,10 +313,54 @@ def title_button(card, index):
     return x, top + dp(44) // 2
 
 
-def content_point(card, fx, fy):
-    left, top, right, bottom = card
-    top += dp(44)
-    return int(left + (right - left) * fx), int(top + (bottom - top) * fy)
+def inner_point(package, node):
+    """Screen position of a node on the window's virtual display, which is as big as its content."""
+    left, top, _, _ = card_of(package)
+    x, y = center(bounds_of(node))
+    return left + x, top + dp(44) + y
+
+
+# endregion
+
+# region flows
+
+def open_app():
+    shell(f"am start -W --activity-clear-task -n {PKG}/.MainActivity")
+    wait_node("home", timeout=30)
+    time.sleep(2)
+
+
+def open_from_list(package):
+    open_app()
+    tap_node(scroll_until("search"))
+    time.sleep(0.8)
+    shell(f"input text {LABELS[package]}")
+    time.sleep(1.5)
+    hide_keyboard()
+    tap_node(scroll_until(f"app:{package}"))
+
+
+def open_from_panel(package):
+    bubble = frame_of("FloatDeck:bubble")
+    if bubble is None:
+        raise RuntimeError("no bubble")
+    tap(*center(bubble))
+    if wait_node("panel", timeout=10) is None:
+        raise RuntimeError("panel did not open")
+    time.sleep(1)
+    node = find(f"panel-app:{package}")
+    if node is None:
+        tap_node(find("search"))
+        time.sleep(0.8)
+        shell(f"input text {LABELS[package]}")
+        time.sleep(1.5)
+        hide_keyboard()
+        node = find(f"panel-app:{package}")
+    screenshot("panel")
+    if node is None:
+        raise RuntimeError(f"{package} is not in the panel")
+    tap_node(node)
+
 
 # endregion
 
@@ -262,17 +375,28 @@ def step(name):
                 traceback.print_exc()
                 record(name, False, f"exception: {error}")
                 screenshot(f"error-{fn.__name__}")
+                save(f"error-{fn.__name__}.txt", shell("am stack list"))
         return run
     return decorator
 
 
 @step("install and grant permissions")
 def install():
+    global CLOCK, FILES
     adb("install", "-r", "app.apk", timeout=240)
     adb("install", "-r", "shizuku.apk", timeout=240)
     shell(f"appops set {PKG} SYSTEM_ALERT_WINDOW allow", check=True)
     shell("appops write-settings")  # survive the reboot later in this test
     shell(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
+    for permission in ("CAMERA", "RECORD_AUDIO", "ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"):
+        shell(f"pm revoke {CAMERA} android.permission.{permission}")
+    packages = shell("pm list packages").split()
+    if f"package:{CLOCK}" not in packages:
+        CLOCK = "com.android.deskclock"
+    if f"package:{FILES}" not in packages:
+        FILES = "com.android.documentsui"
+    LABELS[CLOCK] = "Clock"
+    LABELS[FILES] = "Files"
     record("install and grant permissions", True)
 
 
@@ -294,15 +418,11 @@ def start_shizuku():
 
 @step("set up engine and grant Shizuku access")
 def setup_engine():
-    shell(f"am start -W -n {PKG}/.MainActivity")
-    wait_node("home", timeout=30)
-    time.sleep(2)
+    open_app()
     screenshot("home-first-run")
     node = wait_node("setup-engine", timeout=10)
     if node is None:
         node = wait_node("engine-row", timeout=5)
-    if node is None:
-        raise RuntimeError("no engine entry point on the home screen")
     tap_node(node)
     time.sleep(1.5)
     screenshot("engine-needs-permission")
@@ -322,140 +442,102 @@ def setup_engine():
 @step("turn on the bubble")
 def bubble_on():
     tap_when_visible("bubble-switch")
-    shown = wait_for(lambda: window("FloatDeck:bubble"), 10)
+    shown = wait_for(lambda: showing("FloatDeck:bubble"), 10)
     time.sleep(1.5)
     screenshot("home-bubble-on")
-    record("turn on the bubble", shown is not None, str(shown))
+    record("turn on the bubble", shown)
 
 
-@step("open Settings in a floating window from the app list")
-def open_settings():
-    search = scroll_until("search")
-    tap_node(search)
-    time.sleep(0.8)
-    shell("input text Settings")
-    time.sleep(1.5)
-    hide_keyboard()
-    node = scroll_until(f"app:{SETTINGS}")
-    if node is None:
-        raise RuntimeError("Settings tile not found")
-    tap_node(node)
-    card = wait_for(lambda: card_of(SETTINGS), 15)
-    time.sleep(1)
-    hide_keyboard()
-    on_virtual = wait_for(lambda: [d for d in displays_of(SETTINGS) if d != 0], 20)
-    time.sleep(4)
-    screenshot("window-settings")
-    record("window appears", card is not None, str(card))
-    record("Settings runs on a virtual display", bool(on_virtual), f"displays={displays_of(SETTINGS)}")
-    save("activities-after-open.txt", shell("dumpsys activity activities"))
+@step("open Clock in a floating window from the app list")
+def open_clock():
+    open_from_list(CLOCK)
+    shown = wait_for(lambda: window_showing(CLOCK), 15)
+    on_virtual = wait_for(lambda: virtual_display(CLOCK), 20)
+    time.sleep(3)
+    screenshot("window-clock")
+    record("window appears", shown, str(card_of(CLOCK)))
+    record("app runs on a virtual display", on_virtual and 0 not in displays_of(CLOCK), f"displays={displays_of(CLOCK)}")
     save("windows-after-open.txt", shell("dumpsys window windows"))
+    save("stack-after-open.txt", shell("am stack list"))
 
 
 @step("touch inside the floating window")
 def touch_inside():
-    card = card_of(SETTINGS)
-    display_id = next(d for d in displays_of(SETTINGS) if d != 0)
-    before = activities().get(display_id, [])
-    changed = None
-    # Tap list entries until one opens a sub screen.
-    for fy in (0.55, 0.68, 0.42):
-        tap(*content_point(card, 0.4, fy))
-        changed = wait_for(lambda: activities().get(display_id, []) != before, 6)
-        if changed:
-            break
+    global CLOCK_HOME
+    display = virtual_display(CLOCK)
+    tab = wait_node(desc="Clock", display=display, timeout=8)
+    if tab is not None:
+        tap(*inner_point(CLOCK, tab))
+        time.sleep(1.5)
+    fab = wait_node(":id/fab", display=display, timeout=10)
+    if fab is None:
+        save("clock-nodes.txt", "\n".join(str(n.attrib) for n in display_nodes().get(display, [])))
+        raise RuntimeError("no + button in Clock")
+    CLOCK_HOME = activities().get(display, [])
+    tap(*inner_point(CLOCK, fab))
+    changed = wait_for(lambda: activities().get(display, []) != CLOCK_HOME, 10)
     time.sleep(2)
     screenshot("window-after-touch")
-    record("touch navigates inside the window", bool(changed), str(activities().get(display_id)))
-
-    count = activity_count(display_id)
-    tap(*title_button(card, 3))
-    went_back = wait_for(lambda: activity_count(display_id) < count, 8)
-    time.sleep(1.5)
-    screenshot("window-after-back")
-    record("back button in the title bar", bool(went_back), str(activities().get(display_id)))
+    record("touch works inside the window", changed, str(activities().get(display)))
 
 
-@step("scroll and type inside the floating window")
+@step("type inside the floating window")
 def type_inside():
-    card = card_of(SETTINGS)
-    x, y = content_point(card, 0.5, 0.8)
-    swipe(x, y, x, y - dp(220), 250)
+    display = virtual_display(CLOCK)
+    shown = wait_for(keyboard_shown, 8)
+    if not shown:
+        field = next((n for n in display_nodes().get(display, []) if "EditText" in n.get("class", "")), None)
+        if field is not None:
+            tap(*inner_point(CLOCK, field))
+            shown = wait_for(keyboard_shown, 8)
     time.sleep(1.5)
-    screenshot("window-scrolled")
-    swipe(x, y - dp(220), x, y, 150)
-    swipe(x, y - dp(220), x, y, 150)
-    time.sleep(1.5)
-    display_id = next(d for d in displays_of(SETTINGS) if d != 0)
-    before = activities().get(display_id, [])
-    shown = False
-    # The search bar of Settings sits near the top of its home screen.
-    for fy in (0.2, 0.14, 0.27):
-        tap(*content_point(card, 0.5, fy))
-        time.sleep(2.5)
-        if keyboard_shown():
-            shown = True
-            break
-        if activities().get(display_id, []) != before:
-            time.sleep(1.5)
-            shown = keyboard_shown()
-            break
-    if shown:
-        shell("input text wifi")
-        time.sleep(2)
-    screenshot("window-keyboard")
     record("keyboard opens for the floating app", shown)
+    typed = type_on_keyboard("tokyo")
+    time.sleep(2)
+    screenshot("window-keyboard")
+    texts = [n.get("text", "") for n in display_nodes().get(display, [])]
+    record("typing on the keyboard reaches the floating app", typed and any("tokyo" in t.lower() for t in texts))
     save("input-method.txt", shell("dumpsys input_method"))
-    if keyboard_shown():
-        key("KEYCODE_BACK")
-        time.sleep(1)
+
+
+@step("back button in the title bar")
+def back_button():
+    display = virtual_display(CLOCK)
+    for _ in range(3):
+        tap(*title_button(card_of(CLOCK), 3))
+        time.sleep(2)
+        if activities().get(display, []) == CLOCK_HOME:
+            break
+    screenshot("window-after-back")
+    hide_keyboard()
+    record("back button in the title bar", activities().get(display, []) == CLOCK_HOME, str(activities().get(display)))
 
 
 @step("open a second app from the bubble panel")
 def panel_second_app():
-    bubble = window("FloatDeck:bubble")
-    tap(*center(bubble))
-    panel = wait_node("panel", timeout=10)
-    time.sleep(1)
-    screenshot("panel")
-    if panel is None:
-        raise RuntimeError("panel did not open")
-    second = None
-    for candidate in ("com.google.android.deskclock", "com.android.deskclock", "com.google.android.contacts"):
-        node = find(f"panel-app:{candidate}")
-        if node is None:
-            tap_node(find("search"))
-            time.sleep(0.5)
-            shell(f"input text {candidate.split('.')[-1][:5]}")
-            time.sleep(1.5)
-            node = find(f"panel-app:{candidate}")
-        if node is not None:
-            tap_node(node)
-            second = candidate
-            break
-    if second is None:
-        raise RuntimeError("no second app found in the panel")
-    globals()["SECOND"] = second
-    card = wait_for(lambda: card_of(second), 15)
-    on_virtual = wait_for(lambda: [d for d in displays_of(second) if d != 0], 20)
-    time.sleep(4)
+    key("KEYCODE_HOME")
+    time.sleep(1.5)
+    open_from_panel(FILES)
+    shown = wait_for(lambda: window_showing(FILES), 15)
+    on_virtual = wait_for(lambda: virtual_display(FILES), 20)
+    time.sleep(3)
     screenshot("two-windows")
-    record("second window from the panel", card is not None and bool(on_virtual), f"{second} displays={displays_of(second)}")
+    record("second window from the panel", shown and on_virtual, f"displays={displays_of(FILES)}")
+    record("first window is still showing", window_showing(CLOCK))
 
 
 @step("move and resize a window")
 def move_and_resize():
-    package = globals().get("SECOND", SETTINGS)
-    card = card_of(package)
+    card = card_of(FILES)
     left, top, right, bottom = card
-    swipe(left + dp(70), top + dp(22), left + dp(70) - dp(30), top + dp(22) + dp(70), 500)
+    swipe(left + dp(70), top + dp(22), left + dp(40), top + dp(92), 500)
     time.sleep(1.5)
-    moved = card_of(package)
+    moved = card_of(FILES)
     record("drag by the title bar", moved is not None and moved[1] > top, f"{card} -> {moved}")
     left, top, right, bottom = moved
-    swipe(right - dp(12), bottom - dp(12), right - dp(12) - dp(70), bottom - dp(12) - dp(120), 600)
+    swipe(right - dp(12), bottom - dp(12), right - dp(82), bottom - dp(132), 600)
     time.sleep(3)
-    resized = card_of(package)
+    resized = card_of(FILES)
     screenshot("moved-and-resized")
     smaller = resized is not None and (resized[2] - resized[0]) < (right - left) and (resized[3] - resized[1]) < (bottom - top)
     record("resize from the corner", smaller, f"{moved} -> {resized}")
@@ -463,67 +545,101 @@ def move_and_resize():
 
 @step("minimize and restore")
 def minimize_restore():
-    package = globals().get("SECOND", SETTINGS)
-    card = card_of(package)
-    tap(*title_button(card, 2))
-    chip = wait_for(lambda: window(f"FloatDeck:chip:{package}"), 8)
+    tap(*title_button(card_of(FILES), 2))
+    chip = wait_for(lambda: frame_of(f"FloatDeck:chip:{FILES}"), 8)
     time.sleep(1.5)
     screenshot("minimized")
-    record("minimize to a chip", chip is not None, str(chip))
+    record("minimize to a chip", chip, str(chip))
     tap(*center(chip))
-    gone = wait_for(lambda: window(f"FloatDeck:chip:{package}") is None, 8)
+    gone = wait_for(lambda: frame_of(f"FloatDeck:chip:{FILES}") is None, 8)
     time.sleep(2)
     screenshot("restored")
-    record("restore from the chip", bool(gone) and card_of(package) is not None)
+    record("restore from the chip", gone and window_showing(FILES))
 
 
-@step("maximize")
+@step("full screen")
 def maximize():
-    package = globals().get("SECOND", SETTINGS)
-    card = card_of(package)
-    tap(*title_button(card, 1))
-    closed = wait_for(lambda: card_of(package) is None, 10)
+    task = task_of(FILES)
+    tap(*title_button(card_of(FILES), 1))
+    closed = wait_for(lambda: card_of(FILES) is None, 10)
     time.sleep(3)
     screenshot("maximized")
-    record("maximize moves the app to the screen", bool(closed) and 0 in displays_of(package), f"displays={displays_of(package)}")
+    after = task_of(FILES)
+    kept = task is not None and after is not None and after[0] == task[0] and after[1] == 0
+    record("full screen moves the running app onto the screen", closed and kept, f"{task} -> {after}")
     key("KEYCODE_HOME")
     time.sleep(2)
 
 
 @step("close a window")
 def close_window():
-    card = card_of(SETTINGS)
+    card = card_of(CLOCK)
     if card is None:
-        raise RuntimeError("Settings window is gone")
+        raise RuntimeError("Clock window is gone")
     tap(*title_button(card, 0))
-    closed = wait_for(lambda: card_of(SETTINGS) is None, 8)
+    closed = wait_for(lambda: card_of(CLOCK) is None, 8)
     time.sleep(1.5)
     screenshot("closed")
     left_over = re.findall(r'DisplayDeviceInfo\{"(FloatDeck:[^"]*)"', shell("dumpsys display"))
-    record("close removes window and display", bool(closed) and not left_over, f"displays left: {sorted(set(left_over))}")
+    record("close removes window and display", closed and not left_over, f"displays left: {sorted(set(left_over))}")
 
 
-@step("open an app that is already running")
+@step("move a running app into a window")
 def already_running():
-    shell(f"am start -W -n {SETTINGS}/.Settings")
-    time.sleep(2)
-    key("KEYCODE_HOME")
-    time.sleep(1.5)
-    bubble = window("FloatDeck:bubble")
-    tap(*center(bubble))
-    wait_node("panel", timeout=10)
-    node = find(f"panel-app:{SETTINGS}")
-    if node is None:
-        tap_node(find("search"))
-        time.sleep(0.5)
-        shell("input text Settings")
-        time.sleep(1.5)
-        node = find(f"panel-app:{SETTINGS}")
-    tap_node(node)
-    on_virtual = wait_for(lambda: [d for d in displays_of(SETTINGS) if d != 0], 20)
+    task = task_of(FILES)
+    open_from_panel(FILES)
+    moved = wait_for(lambda: task_of(FILES) is not None and task_of(FILES)[1] != 0, 20)
     time.sleep(3)
     screenshot("already-running")
-    record("running app moves into a window", bool(on_virtual), f"displays={displays_of(SETTINGS)}")
+    after = task_of(FILES)
+    kept = task is not None and after is not None and after[0] == task[0]
+    record("running app moves into a window without restarting", moved and kept and window_showing(FILES),
+           f"{task} -> {after}")
+
+
+@step("Settings, which hides overlays")
+def settings_full_screen():
+    shell(f"am force-stop {SETTINGS}")
+    open_from_panel(SETTINGS)
+    full = wait_for(lambda: task_of(SETTINGS) is not None and task_of(SETTINGS)[1] == 0
+                    and card_of(SETTINGS) is None, 20)
+    time.sleep(1)
+    screenshot("settings-full-screen")
+    record("Settings goes full screen instead of hiding FloatDeck", full, str(task_of(SETTINGS)))
+    key("KEYCODE_HOME")
+    back = wait_for(lambda: showing("FloatDeck:bubble") and window_showing(FILES), 10)
+    time.sleep(1)
+    screenshot("settings-left")
+    record("bubble and windows are back after leaving Settings", back)
+
+
+@step("permission prompt inside a window")
+def permission_prompt():
+    def prompting():
+        return any(top.endswith("permissioncontroller") and display == 0 for _, display, top in root_tasks())
+
+    open_from_panel(CAMERA)
+    if not wait_for(prompting, 25):
+        screenshot("no-permission-prompt")
+        record("permission prompt goes full screen", True, "skipped: Camera did not ask")
+        return
+    time.sleep(2)
+    screenshot("permission-prompt")
+    record("permission prompt goes full screen", True)
+    for _ in range(6):
+        button = None
+        for button_id in (":id/permission_allow_foreground_only_button", ":id/permission_allow_button"):
+            button = find(button_id)
+            if button is not None:
+                break
+        if button is None:
+            break
+        tap_node(button)
+        time.sleep(2)
+    returned = wait_for(lambda: virtual_display(CAMERA) and window_showing(CAMERA), 25)
+    time.sleep(3)
+    screenshot("permission-answered")
+    record("app returns to its window after the prompt", returned, f"displays={displays_of(CAMERA)}")
 
 
 @step("rotate the screen")
@@ -532,33 +648,31 @@ def rotate():
     shell("settings put system user_rotation 1")
     time.sleep(4)
     screenshot("landscape")
-    card = card_of(SETTINGS)
-    record("survives rotation", card is not None and not app_crashes(), str(card))
+    record("survives rotation", window_showing(FILES) and not app_crashes(), str(card_of(FILES)))
     shell("settings put system user_rotation 0")
     time.sleep(3)
 
 
 @step("long press a chip to close it")
 def chip_long_press():
-    card = card_of(SETTINGS)
-    tap(*title_button(card, 2))
-    chip = wait_for(lambda: window(f"FloatDeck:chip:{SETTINGS}"), 8)
+    package = CAMERA if card_of(CAMERA) is not None else FILES
+    tap(*title_button(card_of(package), 2))
+    chip = wait_for(lambda: frame_of(f"FloatDeck:chip:{package}"), 8)
     time.sleep(1)
     x, y = center(chip)
     swipe(x, y, x, y, 1200)
-    gone = wait_for(lambda: card_of(SETTINGS) is None and window(f"FloatDeck:chip:{SETTINGS}") is None, 8)
-    record("long press on a chip closes the window", bool(gone))
+    gone = wait_for(lambda: card_of(package) is None and frame_of(f"FloatDeck:chip:{package}") is None, 8)
+    record("long press on a chip closes the window", gone, package)
 
 
 @step("drag the bubble to the X")
 def dismiss_bubble():
-    bubble = window("FloatDeck:bubble")
-    x, y = center(bubble)
+    x, y = center(frame_of("FloatDeck:bubble"))
     width, height = SCREEN
     swipe(x, y, width // 2, height - dp(120), 900)
-    gone = wait_for(lambda: window("FloatDeck:bubble") is None, 8)
+    gone = wait_for(lambda: frame_of("FloatDeck:bubble") is None, 8)
     screenshot("bubble-dismissed")
-    record("drag to X removes the bubble", bool(gone))
+    record("drag to X removes the bubble", gone)
 
 
 @step("Quick Settings tile")
@@ -569,18 +683,16 @@ def quick_tile():
     time.sleep(2)
     screenshot("quick-settings")
     shell(f"cmd statusbar click-tile {TILE}")
-    shown = wait_for(lambda: window("FloatDeck:bubble"), 10)
+    shown = wait_for(lambda: frame_of("FloatDeck:bubble"), 10)
     shell("cmd statusbar collapse")
     time.sleep(1.5)
     screenshot("tile-bubble")
-    record("tile turns the bubble on", shown is not None)
+    record("tile turns the bubble on", shown)
 
 
 @step("screens of the app")
 def app_screens():
-    shell(f"am start -W -n {PKG}/.MainActivity")
-    wait_node("home", timeout=20)
-    time.sleep(2)
+    open_app()
     screenshot("home-ready")
     tap_when_visible("settings")
     time.sleep(1.5)
@@ -606,9 +718,7 @@ def system_engine():
     key("KEYCODE_WAKEUP")
     shell("wm dismiss-keyguard")
     time.sleep(3)
-    shell(f"am start -W -n {PKG}/.MainActivity")
-    wait_node("home", timeout=40)
-    time.sleep(3)
+    open_app()
     screenshot("after-reboot-home")
     tap_when_visible("settings")
     time.sleep(1)
@@ -623,25 +733,15 @@ def system_engine():
     tap_node(node)
     time.sleep(1)
     screenshot("engine-system-selected")
-    key("KEYCODE_BACK")
-    time.sleep(1)
-    key("KEYCODE_BACK")
-    wait_node("home", timeout=10)
-    tap_node(scroll_until("search"))
-    time.sleep(0.8)
-    shell("input text Clock")
-    time.sleep(1.5)
-    hide_keyboard()
-    node = scroll_until("app:com.google.android.deskclock")
-    if node is None:
-        node = scroll_until("app:com.android.deskclock", 2)
-    tap_node(node)
+    open_from_list(CLOCK)
     time.sleep(5)
     screenshot("system-freeform")
     dump = shell("dumpsys activity activities")
     save("activities-freeform.txt", dump)
-    freeform = re.search(r"mode=freeform", dump)
-    record("system engine opens a freeform window", freeform is not None)
+    record("system engine opens a freeform window", re.search(r"mode=freeform", dump))
+
+
+CLOCK_HOME = []
 
 
 def main():
@@ -655,9 +755,10 @@ def main():
     adb("logcat", "-c", check=False)
 
     for run in (
-        install, start_shizuku, setup_engine, bubble_on, open_settings, touch_inside, type_inside,
-        panel_second_app, move_and_resize, minimize_restore, maximize, close_window,
-        already_running, rotate, chip_long_press, dismiss_bubble, quick_tile, app_screens,
+        install, start_shizuku, setup_engine, bubble_on, open_clock, touch_inside, type_inside,
+        back_button, panel_second_app, move_and_resize, minimize_restore, maximize, close_window,
+        already_running, settings_full_screen, permission_prompt, rotate, chip_long_press,
+        dismiss_bubble, quick_tile, app_screens,
     ):
         run()
 

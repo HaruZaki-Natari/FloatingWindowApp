@@ -131,6 +131,27 @@ class ShellService : IShellService.Stub() {
         if (results.all { it.exitCode == 0 }) "" else results.joinToString { it.output }.take(300)
     }
 
+    override fun overlayBlockers(): Array<String> = binderSafe {
+        if (displays.isEmpty()) {
+            emptyArray()
+        } else {
+            WindowDump.overlayBlockers(exec("dumpsys", "window", "windows").output)
+                .filter { displays.containsKey(it.displayId) }
+                .map { "${it.displayId} ${it.packageName}" }
+                .toTypedArray()
+        }
+    }
+
+    override fun rootTasks(): Array<String> = binderSafe {
+        ActivityDump.rootTasks(exec("am", "stack", "list").output).map { it.encode() }.toTypedArray()
+    }
+
+    override fun moveTask(taskId: Int, displayId: Int): String = binderSafe {
+        val result = exec("am", "display", "move-stack", taskId.toString(), displayId.toString())
+        val failed = result.exitCode != 0 || result.output.contains("Exception")
+        if (failed) result.output.take(300).ifEmpty { "am exited with ${result.exitCode}" } else ""
+    }
+
     private fun releaseAll() {
         displays.values.forEach { runCatching { it.release() } }
         displays.clear()

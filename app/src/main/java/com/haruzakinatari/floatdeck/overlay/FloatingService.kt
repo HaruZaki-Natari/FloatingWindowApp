@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.Settings
 import android.view.ContextThemeWrapper
 import android.view.Display
@@ -25,9 +26,12 @@ import com.haruzakinatari.floatdeck.engine.WindowGeometry
 import com.haruzakinatari.floatdeck.floatDeck
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Foreground service that owns every overlay: the bubble, the quick launch panel and the floating
@@ -47,6 +51,7 @@ class FloatingService : Service() {
     private val windows = LinkedHashMap<String, FloatingWindow>()
     private var pendingOpens = 0
     private var latestStartId = 0
+    private var blockerMonitor: Job? = null
 
     private val serviceLost: () -> Unit = {
         if (windows.isNotEmpty()) {
@@ -210,6 +215,27 @@ class FloatingService : Service() {
             windows[app.packageName] = window
             window.show()
             raiseChrome()
+            watchForOverlayBlockers()
+        }
+    }
+
+    /** Notices when a screen inside a window makes Android hide every overlay. */
+    private fun watchForOverlayBlockers() {
+        if (blockerMonitor?.isActive == true) return
+        blockerMonitor = scope.launch {
+            val power = getSystemService(PowerManager::class.java)
+            while (windows.isNotEmpty()) {
+                delay(BLOCKER_POLL_MS)
+                val shell = floatDeck.shizuku.shellOrNull() ?: continue
+                if (!power.isInteractive) continue
+                val blockers = withContext(Dispatchers.IO) { runCatching { shell.overlayBlockers() }.getOrNull() }
+                    ?: continue
+                for (blocker in blockers) {
+                    val (displayId, packageName) = blocker.split(' ', limit = 2)
+                    windows.values.firstOrNull { it.virtualDisplayId == displayId.toInt() }
+                        ?.onOverlaysBlocked(packageName)
+                }
+            }
         }
     }
 
@@ -277,6 +303,7 @@ class FloatingService : Service() {
         private const val EXTRA_APP = "app"
         private const val NOTIFICATION_ID = 1
         private const val MAX_WINDOWS = 4
+        private const val BLOCKER_POLL_MS = 1000L
 
         var isRunning = false
             private set

@@ -23,11 +23,14 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import com.haruzakinatari.floatdeck.R
 import com.haruzakinatari.floatdeck.data.AppEntry
 import com.haruzakinatari.floatdeck.engine.Bounds
 import com.haruzakinatari.floatdeck.engine.ShizukuManager
 import com.haruzakinatari.floatdeck.engine.WindowGeometry
+import com.haruzakinatari.floatdeck.shell.IShellService
+import com.haruzakinatari.floatdeck.shell.RootTask
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -94,8 +97,13 @@ internal class FloatingWindow(
     private var displayWidth = 0
     private var displayHeight = 0
     private var session: Job? = null
+    private var awaitingReturn: Job? = null
+    private var movingTasks = false
     private var hasFrame = false
     private var closed = false
+
+    /** The virtual display the app runs on, or [Display.INVALID_DISPLAY] before it exists. */
+    val virtualDisplayId: Int get() = displayId
 
     var minimized = false
         private set
@@ -378,6 +386,7 @@ internal class FloatingWindow(
     fun close() {
         if (closed) return
         closed = true
+        awaitingReturn?.cancel()
         removeChip()
         val finish = Runnable {
             releaseSession()
@@ -394,6 +403,7 @@ internal class FloatingWindow(
     /** Synchronous teardown, used when the service is destroyed. */
     fun dispose() {
         closed = true
+        awaitingReturn?.cancel()
         removeChip()
         releaseSession()
         runCatching { windowManager.removeViewImmediate(root) }
@@ -464,7 +474,7 @@ internal class FloatingWindow(
             try {
                 // A plain start keeps the app's state. If its existing task stays on another
                 // screen, restart the app inside the window.
-                if (startOnDisplay(restart = false) || startOnDisplay(restart = true)) {
+                if (adoptRunningTask() || startOnDisplay(restart = false) || startOnDisplay(restart = true)) {
                     status.visibility = View.GONE
                 } else {
                     showFailure()
@@ -476,6 +486,19 @@ internal class FloatingWindow(
                 showFailure()
             }
         }
+    }
+
+    /** Moves a task of this app that is already running elsewhere into the window, keeping its state. */
+    private suspend fun adoptRunningTask(): Boolean {
+        val shell = shizuku.shellOrNull() ?: return false
+        val id = displayId
+        if (id == Display.INVALID_DISPLAY) return false
+        val moved = withContext(Dispatchers.IO) {
+            val task = currentTasks().orEmpty()
+                .firstOrNull { it.topPackage == app.packageName && it.displayId != id }
+            task != null && runCatching { shell.moveTask(task.id, id).isEmpty() }.getOrDefault(false)
+        }
+        return moved && awaitActivity(shell, id)
     }
 
     /** Starts the app on our display and waits until one of its screens shows up there. */
@@ -490,6 +513,10 @@ internal class FloatingWindow(
             Log.w(TAG, "Launch failed: $error")
             return false
         }
+        return awaitActivity(shell, id)
+    }
+
+    private suspend fun awaitActivity(shell: IShellService, id: Int): Boolean {
         repeat(LAUNCH_POLLS) {
             delay(LAUNCH_POLL_MS)
             if (withContext(Dispatchers.IO) { shell.hasActivityOnDisplay(id) }) return true
@@ -570,19 +597,142 @@ internal class FloatingWindow(
 
     private fun maximize() {
         val shell = shizuku.shellOrNull() ?: return
+        if (movingTasks) return
+        session?.cancel()
+        movingTasks = true
         scope.launch {
-            val error = withContext(Dispatchers.IO) {
-                runCatching {
-                    shell.startActivityOnDisplay(app.component.flattenToString(), Display.DEFAULT_DISPLAY, false)
-                }.getOrElse { it.message ?: "failed" }
-            }
-            if (error.isEmpty()) {
+            try {
+                // Moving the task keeps the current screen and back stack.
+                if (moveTasks(displayId, Display.DEFAULT_DISPLAY).isEmpty()) {
+                    val error = withContext(Dispatchers.IO) {
+                        runCatching {
+                            shell.startActivityOnDisplay(app.component.flattenToString(), Display.DEFAULT_DISPLAY, false)
+                        }.getOrElse { it.message ?: "failed" }
+                    }
+                    if (error.isNotEmpty()) {
+                        Log.w(TAG, "Maximize failed: $error")
+                        return@launch
+                    }
+                }
                 delay(450)
                 close()
-            } else {
-                Log.w(TAG, "Maximize failed: $error")
+            } finally {
+                movingTasks = false
             }
         }
+    }
+
+    // endregion
+
+    // region screens that hide overlays
+
+    /**
+     * Android hides every app overlay while certain screens are visible, such as Settings pages and
+     * permission prompts, even when they are on a virtual display. Nothing of ours could be seen or
+     * touched then, so move those screens to the phone's screen. A prompt returns to the window once
+     * the app itself is in front again.
+     */
+    fun onOverlaysBlocked(blockerPackage: String) {
+        if (closed || movingTasks || awaitingReturn != null) return
+        session?.cancel()
+        movingTasks = true
+        scope.launch {
+            val moved = try {
+                moveTasks(displayId, Display.DEFAULT_DISPLAY)
+            } finally {
+                movingTasks = false
+            }
+            if (closed) return@launch
+            when {
+                moved.isEmpty() -> {
+                    toast(R.string.toast_floating_closed)
+                    close()
+                }
+                blockerPackage == app.packageName -> {
+                    toast(R.string.toast_floating_not_allowed)
+                    close()
+                }
+                else -> {
+                    toast(R.string.toast_floating_paused)
+                    awaitReturn(moved.map { it.id }.toSet())
+                }
+            }
+        }
+    }
+
+    private fun awaitReturn(taskIds: Set<Int>) {
+        status.text = context.getString(R.string.window_away, app.label)
+        status.setBackgroundColor(COLOR_SURFACE)
+        status.visibility = View.VISIBLE
+        status.setOnClickListener { returnTasks(taskIds) }
+        awaitingReturn = scope.launch {
+            var settled = 0
+            while (settled < 2) {
+                delay(RETURN_POLL_MS)
+                val alive = withContext(Dispatchers.IO) { currentTasks() }?.filter { it.id in taskIds }
+                    ?: continue
+                if (alive.isEmpty()) {
+                    close()
+                    return@launch
+                }
+                // The app's own screen is in front again once the prompt has been dealt with.
+                settled = if (alive.first().topPackage == app.packageName) settled + 1 else 0
+            }
+            returnTasks(taskIds)
+        }
+    }
+
+    private fun returnTasks(taskIds: Set<Int>) {
+        awaitingReturn?.cancel()
+        awaitingReturn = null
+        status.setOnClickListener(null)
+        status.isClickable = false
+        val target = displayId
+        val shell = shizuku.shellOrNull()
+        if (closed || movingTasks || shell == null || target == Display.INVALID_DISPLAY) return
+        movingTasks = true
+        scope.launch {
+            try {
+                val returned = withContext(Dispatchers.IO) {
+                    currentTasks().orEmpty()
+                        .filter { it.id in taskIds }
+                        // Back-most first, so the front one ends up on top.
+                        .asReversed()
+                        .count { runCatching { shell.moveTask(it.id, target).isEmpty() }.getOrDefault(false) }
+                }
+                if (returned == 0) {
+                    close()
+                } else {
+                    status.visibility = View.GONE
+                    status.background = null
+                }
+            } finally {
+                movingTasks = false
+            }
+        }
+    }
+
+    /** Root tasks front to back, or null if the shell service can't be asked. Call off the main thread. */
+    private fun currentTasks(): List<RootTask>? {
+        val shell = shizuku.shellOrNull() ?: return null
+        return runCatching { shell.rootTasks().map { RootTask.decode(it) } }
+            .onFailure { Log.w(TAG, "Could not list tasks", it) }
+            .getOrNull()
+    }
+
+    /** Moves every task on display [from] to display [to], keeping their order. Returns them front to back. */
+    private suspend fun moveTasks(from: Int, to: Int): List<RootTask> = withContext(Dispatchers.IO) {
+        val shell = shizuku.shellOrNull()
+        if (shell == null || from == Display.INVALID_DISPLAY) return@withContext emptyList()
+        currentTasks().orEmpty()
+            .filter { it.displayId == from && it.topPackage.isNotEmpty() }
+            .asReversed()
+            .filter { runCatching { shell.moveTask(it.id, to).isEmpty() }.getOrDefault(false) }
+            .asReversed()
+    }
+
+    private fun toast(message: Int) {
+        Toast.makeText(context.applicationContext, context.getString(message, app.label), Toast.LENGTH_LONG).show()
     }
 
     // endregion
@@ -597,6 +747,7 @@ internal class FloatingWindow(
         const val COLOR_MUTED = 0xFF9DA3B8.toInt()
         const val LAUNCH_POLLS = 8
         const val LAUNCH_POLL_MS = 400L
+        const val RETURN_POLL_MS = 700L
     }
 }
 

@@ -100,6 +100,6 @@ jobs:
                                          "--input", "blob.json", "--jq", ".sha"], text=True).strip()
           print(f"::notice title=E2E-REPORT-BLOB::{sha}")
           if os.path.exists("e2e-out/results.txt"):
-              text = open("e2e-out/results.txt").read()[:3800]
+              text = "\n".join(line[:150] for line in open("e2e-out/results.txt").read().splitlines())[:4000]
               print("::notice title=E2E-RESULTS::" + text.replace("%", "%25").replace("\n", "%0A"))
           PY
