@@ -422,6 +422,7 @@ internal class FloatingWindow(
         val now = windowManager.screenInfo(context)
         if (now == screen) return
         screen = now
+        Log.i(TAG, "Fitting ${app.packageName} to a ${now.width}x${now.height} screen")
         endKeyboardFit()
         keyboardTop = 0
         val bottom = now.height - now.bottomInset

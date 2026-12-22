@@ -237,14 +237,19 @@ def windows():
     return found
 
 
+def laid_out(info):
+    """The window's frame, or None. A window that was only just added has an empty one."""
+    frame = info["frame"] if info else None
+    return frame if frame and frame[2] > frame[0] and frame[3] > frame[1] else None
+
+
 def frame_of(title):
-    info = windows().get(title)
-    return info["frame"] if info else None
+    return laid_out(windows().get(title))
 
 
 def showing(title):
     info = windows().get(title)
-    return bool(info and info["frame"] and info["surface"] and info["visible"] and not info["hidden"])
+    return bool(laid_out(info) and info["surface"] and info["visible"] and not info["hidden"])
 
 
 def activities():
@@ -716,13 +721,15 @@ def rotate():
     before = cards_now()
     shell("settings put system accelerometer_rotation 0")
     shell("settings put system user_rotation 1")
-    time.sleep(4)
+    wait_for(lambda: windows_on_screen()[0], 12)
+    time.sleep(2)
     screenshot("landscape")
     fine, detail = windows_on_screen()
     width, height = screen_now()
     record("windows stay fully on screen in landscape", width > height and fine and not app_crashes(), detail)
     shell("settings put system user_rotation 0")
-    time.sleep(4)
+    wait_for(lambda: cards_now() == before, 12)
+    time.sleep(2)
     screenshot("portrait-again")
     after = cards_now()
     record("windows return to their place in portrait", after == before, f"{before} -> {after}")
@@ -812,20 +819,26 @@ def system_engine():
     key("KEYCODE_WAKEUP")
     shell("wm dismiss-keyguard")
     since = time.time()
+    asked = []
 
     def unlocked_bubble():
         key("KEYCODE_WAKEUP")  # the lock screen hides overlays, and can show up late after a boot
         shell("wm dismiss-keyguard")
+        # So does Android's question about wireless debugging, which Shizuku can trigger at boot.
+        if any("WifiDebuggingActivity" in c for items in activities().values() for c in items):
+            asked.append(True)
+            key("KEYCODE_BACK")
+            time.sleep(1.5)
         return showing("FloatDeck:bubble")
 
     back = wait_for(unlocked_bubble, 120, 3)
     screenshot("after-boot")
     save("windows-after-boot.txt", shell("dumpsys window windows"))
-    save("policy-after-boot.txt", shell("dumpsys window policy"))
     boot_log = adb("logcat", "-d", check=False)
     save("boot.txt", "\n".join(line for line in boot_log.splitlines()
                                if re.search(r"(?i)floatdeck|BOOT_COMPLETED", line))[-20000:])
-    record("bubble comes back after a reboot", back, f"waited {time.time() - since:.0f}s")
+    note = ", after closing Android's wireless debugging question" if asked else ""
+    record("bubble comes back after a reboot", back, f"waited {time.time() - since:.0f}s{note}")
     open_app()
     screenshot("after-reboot-home")
     tap_when_visible("settings")

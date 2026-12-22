@@ -122,11 +122,15 @@ class FloatingService : Service() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        // Window metrics are updated after this callback returns.
-        handler.post {
-            bubble?.onScreenChanged()
-            windows.values.forEach { it.onScreenChanged() }
-        }
+        // The window context that screenInfo() reads hears about a turned screen separately, and
+        // possibly later than the service does, so look more than once.
+        SCREEN_SETTLE_MS.forEach { handler.postDelayed(::adaptToScreen, it) }
+    }
+
+    /** Fits the bubble and windows to the screen. Does nothing while the screen keeps its shape. */
+    private fun adaptToScreen() {
+        bubble?.onScreenChanged()
+        windows.values.forEach { it.onScreenChanged() }
     }
 
     override fun onDestroy() {
@@ -240,6 +244,7 @@ class FloatingService : Service() {
                 if (withTimeoutOrNull(SCREEN_POLL_MS) { screenPokes.receive() } != null) delay(TOUCH_SETTLE_MS)
                 val shell = floatDeck.shizuku.shellOrNull() ?: continue
                 if (!power.isInteractive) continue
+                adaptToScreen()
                 val state = withContext(Dispatchers.IO) { runCatching { shell.screenState() }.getOrNull() }
                     ?: continue
                 var handled = false
@@ -320,6 +325,7 @@ class FloatingService : Service() {
     }
 
     companion object {
+        private val SCREEN_SETTLE_MS = longArrayOf(0, 300, 1_000, 3_000)
         private const val ACTION_SYNC = "com.haruzakinatari.floatdeck.action.SYNC"
         private const val ACTION_OPEN = "com.haruzakinatari.floatdeck.action.OPEN"
         private const val ACTION_SHOW_PANEL = "com.haruzakinatari.floatdeck.action.SHOW_PANEL"

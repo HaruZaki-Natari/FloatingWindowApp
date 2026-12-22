@@ -39,6 +39,9 @@ internal class BubbleController(
     private var startX = 0
     private var startY = 0
 
+    /** The screen the bubble was last placed on. */
+    private var placedOn: ScreenInfo? = null
+
     private val fade = Runnable {
         view.animate().alpha(settings.current.bubbleIdleAlpha).setDuration(400).start()
     }
@@ -47,6 +50,7 @@ internal class BubbleController(
         if (attached) return
         applySize()
         val screen = windowManager.screenInfo(context)
+        placedOn = screen
         val position = settings.bubblePosition
         params.x = edgeX(position.onRight, screen)
         params.y = clampY((position.yFraction * screen.height).roundToInt(), screen)
@@ -114,8 +118,11 @@ internal class BubbleController(
     }
 
     fun onScreenChanged() {
-        if (!attached) return
+        if (!attached || dragging) return
         val screen = windowManager.screenInfo(context)
+        if (screen == placedOn) return
+        placedOn = screen
+        snapAnimator?.cancel()
         val position = settings.bubblePosition
         params.x = edgeX(position.onRight, screen)
         params.y = clampY((position.yFraction * screen.height).roundToInt(), screen)
