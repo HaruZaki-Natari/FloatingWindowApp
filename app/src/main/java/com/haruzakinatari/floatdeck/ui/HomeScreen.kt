@@ -65,6 +65,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.haruzakinatari.floatdeck.FloatDeckApp
 import com.haruzakinatari.floatdeck.R
 import com.haruzakinatari.floatdeck.data.AppEntry
+import com.haruzakinatari.floatdeck.engine.BubbleState
 import com.haruzakinatari.floatdeck.engine.Engine
 import com.haruzakinatari.floatdeck.engine.LaunchResult
 import com.haruzakinatari.floatdeck.engine.Launcher
@@ -103,7 +104,12 @@ fun HomeScreen(deck: FloatDeckApp, onOpenSettings: () -> Unit, onOpenEngine: () 
         permissions = DevicePermissions.read(context)
     }
 
-    val engine = resolveEngine(settings.engine, shizukuState == ShizukuState.READY, permissions.systemFreeform)
+    val engine = resolveEngine(
+        choice = settings.engine,
+        shizukuReady = shizukuState == ShizukuState.READY,
+        systemSupported = permissions.systemFreeform,
+        bubblesReady = permissions.bubbles == BubbleState.READY,
+    )
     val bubbleOn = settings.bubbleEnabled && permissions.overlay
     val filtered = remember(apps, query) { apps?.matching(query) }
     val pinned = remember(apps, settings.pinned) {
@@ -362,6 +368,7 @@ private fun EngineRow(engine: Engine, onClick: () -> Unit) {
     val name = when (engine) {
         Engine.SHIZUKU -> stringResource(R.string.engine_name_shizuku)
         Engine.SYSTEM -> stringResource(R.string.engine_name_system)
+        Engine.BUBBLES -> stringResource(R.string.engine_name_bubbles)
     }
     DeckCard(
         modifier = Modifier
@@ -370,7 +377,12 @@ private fun EngineRow(engine: Engine, onClick: () -> Unit) {
         onClick = onClick,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconBadge(if (engine == Engine.SHIZUKU) R.drawable.ic_bolt else R.drawable.ic_layers, tint = DeckColors.Accent)
+            val icon = when (engine) {
+                Engine.SHIZUKU -> R.drawable.ic_bolt
+                Engine.SYSTEM -> R.drawable.ic_layers
+                Engine.BUBBLES -> R.drawable.ic_bubble
+            }
+            IconBadge(icon, tint = DeckColors.Accent)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.engine_ready), style = MaterialTheme.typography.bodySmall, color = DeckColors.Muted)

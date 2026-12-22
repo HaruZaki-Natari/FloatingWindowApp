@@ -458,7 +458,7 @@ def setup_engine():
     tap_node(node)
     time.sleep(1.5)
     screenshot("engine-needs-permission")
-    tap_when_visible("grant-shizuku")
+    tap_node(scroll_until("grant-shizuku"))
     allow = wait_node(text="Allow all the time", timeout=20)
     screenshot("shizuku-dialog")
     if allow is None:
@@ -863,12 +863,7 @@ def system_engine():
     tap_when_visible("engine-link")
     time.sleep(1.5)
     screenshot("engine-shizuku-not-running")
-    node = find("engine-system")
-    if node is None:
-        swipe(SCREEN[0] // 2, SCREEN[1] * 3 // 4, SCREEN[0] // 2, SCREEN[1] // 4, 300)
-        time.sleep(1)
-        node = find("engine-system")
-    tap_node(node)
+    tap_node(scroll_until("engine-system"))
     time.sleep(1)
     screenshot("engine-system-selected")
     open_from_list(CLOCK)

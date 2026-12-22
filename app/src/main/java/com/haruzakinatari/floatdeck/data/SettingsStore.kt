@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-enum class EngineChoice { AUTO, SHIZUKU, SYSTEM }
+enum class EngineChoice { AUTO, SHIZUKU, SYSTEM, BUBBLES }
 
 enum class WindowSize(val widthFraction: Float) { COMPACT(0.64f), MEDIUM(0.76f), LARGE(0.9f) }
 

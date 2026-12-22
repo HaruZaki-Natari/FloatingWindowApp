@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.content.Context
 import com.haruzakinatari.floatdeck.data.AppRepository
 import com.haruzakinatari.floatdeck.data.SettingsStore
+import com.haruzakinatari.floatdeck.engine.AppBubbles
 import com.haruzakinatari.floatdeck.engine.ShizukuManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +29,7 @@ class FloatDeckApp : Application() {
         apps = AppRepository(this, scope)
         shizuku = ShizukuManager(this)
         createNotificationChannel()
+        AppBubbles.createChannel(this)
     }
 
     private fun createNotificationChannel() {

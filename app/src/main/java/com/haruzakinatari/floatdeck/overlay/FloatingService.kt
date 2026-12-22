@@ -22,6 +22,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.haruzakinatari.floatdeck.FloatDeckApp
 import com.haruzakinatari.floatdeck.R
+import com.haruzakinatari.floatdeck.engine.AppBubbles
 import com.haruzakinatari.floatdeck.engine.WindowGeometry
 import com.haruzakinatari.floatdeck.shell.RootTask
 import com.haruzakinatari.floatdeck.floatDeck
@@ -113,6 +114,7 @@ class FloatingService : Service() {
                 floatDeck.settings.update { it.copy(bubbleEnabled = false) }
                 panel?.remove()
                 closeAllWindows()
+                AppBubbles.cancelAll(this)
             }
         }
         syncBubble()

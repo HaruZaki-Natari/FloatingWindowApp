@@ -71,6 +71,7 @@ fun SettingsScreen(deck: FloatDeckApp, onBack: () -> Unit, onOpenEngine: () -> U
                             EngineChoice.AUTO -> R.string.engine_auto
                             EngineChoice.SHIZUKU -> R.string.engine_name_shizuku
                             EngineChoice.SYSTEM -> R.string.engine_name_system
+                            EngineChoice.BUBBLES -> R.string.engine_name_bubbles
                         },
                     ),
                     style = MaterialTheme.typography.titleSmall,

@@ -10,17 +10,25 @@ import android.os.Build
 import android.provider.Settings
 import androidx.compose.runtime.Immutable
 import androidx.core.net.toUri
+import com.haruzakinatari.floatdeck.engine.AppBubbles
+import com.haruzakinatari.floatdeck.engine.BubbleState
 import com.haruzakinatari.floatdeck.engine.ShizukuManager
 import com.haruzakinatari.floatdeck.engine.SystemFreeform
 
 @Immutable
-data class DevicePermissions(val overlay: Boolean, val notifications: Boolean, val systemFreeform: Boolean) {
+data class DevicePermissions(
+    val overlay: Boolean,
+    val notifications: Boolean,
+    val systemFreeform: Boolean,
+    val bubbles: BubbleState,
+) {
     companion object {
         fun read(context: Context) = DevicePermissions(
             overlay = Settings.canDrawOverlays(context),
             notifications = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
                 context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED,
             systemFreeform = SystemFreeform.isSupported(context),
+            bubbles = AppBubbles.state(context),
         )
     }
 }
@@ -41,6 +49,17 @@ private fun Context.tryStart(vararg intents: Intent) {
 fun Context.openOverlaySettings() = tryStart(
     Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", packageName, null)),
     Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION),
+    Intent(Settings.ACTION_SETTINGS),
+)
+
+fun Context.openNotificationSettings() = tryStart(
+    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
+    Intent(Settings.ACTION_SETTINGS),
+)
+
+fun Context.openBubbleSettings() = tryStart(
+    Intent(Settings.ACTION_APP_NOTIFICATION_BUBBLE_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
+    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
     Intent(Settings.ACTION_SETTINGS),
 )
 

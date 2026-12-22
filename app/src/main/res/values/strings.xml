@@ -10,6 +10,10 @@
     <string name="notification_text">Tap to open your apps in floating windows</string>
     <string name="notification_action_stop">Close all</string>
 
+    <string name="channel_bubbles_name">Bubbled apps</string>
+    <string name="channel_bubbles_desc">Each app you open as an Android bubble. Silent.</string>
+    <string name="bubble_message">Tap to open</string>
+
     <!-- Home -->
     <string name="home_tagline">Every app, floating.</string>
     <string name="settings">Settings</string>
@@ -23,10 +27,11 @@
     <string name="permission_notification_desc">Optional: shows quick controls while floating.</string>
     <string name="action_allow">Allow</string>
     <string name="engine_setup_title">Set up a window engine</string>
-    <string name="engine_setup_desc">Choose how apps are placed into floating windows.</string>
+    <string name="engine_setup_desc">Pick how apps float. Android bubbles need no extra app.</string>
     <string name="engine_ready">Window engine</string>
     <string name="engine_name_shizuku">Shizuku windows</string>
     <string name="engine_name_system">System pop-up view</string>
+    <string name="engine_name_bubbles">Android bubbles</string>
     <string name="engine_status_ready">Ready</string>
     <string name="action_set_up">Set up</string>
     <string name="action_change">Change</string>
@@ -60,10 +65,21 @@
     <string name="system_ready_note">Your phone reports freeform support.</string>
     <string name="system_missing_note">Freeform support is not enabled yet.</string>
 
+    <!-- Android bubbles -->
+    <string name="sheet_bubbles_badge">No helper app</string>
+    <string name="sheet_bubbles_desc">Apps open in Android\'s own floating bubbles. No root, no Shizuku: just two switches.</string>
+    <string name="sheet_bubbles_note">Tap outside a bubble to shrink it to an icon that stays on top; drag the icon down to close it. Some apps still open full screen.</string>
+    <string name="bubbles_step_notifications">Allow notifications</string>
+    <string name="bubbles_step_allow">Under Bubbles, choose \"All conversations can bubble\"</string>
+    <string name="action_allow_notifications">Allow notifications</string>
+    <string name="action_bubble_settings">Open bubble settings</string>
+    <string name="bubbles_unsupported">This phone has no Android bubbles (they need Android 11 or newer and aren\'t on low-memory phones).</string>
+
     <!-- Settings screen -->
     <string name="section_engine">Window engine</string>
     <string name="engine_auto">Automatic</string>
-    <string name="engine_auto_desc">Shizuku when ready, otherwise system pop-up view</string>
+    <string name="engine_auto_desc">Shizuku, else system pop-up view, else Android bubbles</string>
+    <string name="engine_bubbles_desc">No root or helper app</string>
     <string name="engine_shizuku_desc">Custom windows that stay on top</string>
     <string name="engine_system_desc">Native freeform / pop-up view</string>
     <string name="section_windows">Floating windows</string>
@@ -100,6 +116,7 @@
     <string name="toast_need_overlay">Allow \"Display over other apps\" first</string>
     <string name="toast_need_engine">Set up a window engine first</string>
     <string name="toast_launch_failed">Couldn\'t open %1$s</string>
+    <string name="toast_bubble_refused">Android won\'t bubble this app, so it opened full screen.</string>
     <string name="toast_shizuku_stopped">Shizuku stopped. Floating windows were closed.</string>
     <string name="toast_max_windows">Close a window before opening another one</string>
     <!-- Android cuts toasts off after two lines, so keep these short. -->
