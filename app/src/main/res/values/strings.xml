@@ -102,7 +102,8 @@
     <string name="toast_launch_failed">Couldn\'t open %1$s</string>
     <string name="toast_shizuku_stopped">Shizuku stopped. Floating windows were closed.</string>
     <string name="toast_max_windows">Close a window before opening another one</string>
-    <string name="toast_floating_paused">Android hides floating windows on this screen. %1$s will return to its window afterwards.</string>
-    <string name="toast_floating_not_allowed">%1$s doesn\'t allow floating windows over it, so it opened full screen.</string>
-    <string name="toast_floating_closed">%1$s doesn\'t allow floating windows over it, so its window was closed.</string>
+    <!-- Android cuts toasts off after two lines, so keep these short. -->
+    <string name="toast_floating_paused">Android hides floating windows here. %1$s will be back.</string>
+    <string name="toast_floating_not_allowed">%1$s can\'t float, so it opened full screen.</string>
+    <string name="toast_floating_closed">%1$s can\'t float, so its window was closed.</string>
 </resources>

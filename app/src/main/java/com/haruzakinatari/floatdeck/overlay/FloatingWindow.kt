@@ -8,6 +8,7 @@ import android.graphics.Point
 import android.graphics.SurfaceTexture
 import android.graphics.drawable.Drawable
 import android.os.RemoteException
+import android.os.SystemClock
 import android.text.TextUtils
 import android.util.Log
 import android.view.Display
@@ -104,6 +105,9 @@ internal class FloatingWindow(
     private var awaitingReturn: Job? = null
     private var movingTasks = false
     private var keyboardTop = 0
+
+    /** When the app was last started from scratch for this window, or 0. */
+    private var startedAt = 0L
 
     /** Where the window was before it stepped aside for the keyboard. */
     private var beforeKeyboard: Point? = null
@@ -584,6 +588,7 @@ internal class FloatingWindow(
                 .firstOrNull { it.topPackage == app.packageName && it.displayId != id }
             task != null && runCatching { shell.moveTask(task.id, id).isEmpty() }.getOrDefault(false)
         }
+        if (moved) startedAt = 0
         return moved && awaitActivity(shell, id)
     }
 
@@ -592,6 +597,7 @@ internal class FloatingWindow(
         val shell = shizuku.shellOrNull() ?: return false
         val id = displayId
         if (id == Display.INVALID_DISPLAY) return false
+        startedAt = SystemClock.elapsedRealtime()
         val error = withContext(Dispatchers.IO) {
             shell.startActivityOnDisplay(app.component.flattenToString(), id, restart)
         }
@@ -722,6 +728,8 @@ internal class FloatingWindow(
     fun onOverlaysBlocked(blockerPackage: String): Boolean {
         if (closed || movingTasks || awaitingReturn != null) return false
         Log.i(TAG, "$blockerPackage hides overlays on display $displayId (${app.packageName})")
+        val firstRunPrompt = blockerPackage.endsWith(PERMISSION_CONTROLLER) &&
+            startedAt > 0 && SystemClock.elapsedRealtime() - startedAt < FIRST_RUN_MS
         session?.cancel()
         movingTasks = true
         scope.launch {
@@ -729,7 +737,11 @@ internal class FloatingWindow(
             var moved = emptyList<RootTask>()
             try {
                 found = tasksOn(displayId)
-                moved = moveTasks(found, Display.DEFAULT_DISPLAY)
+                moved = if (firstRunPrompt && found.isNotEmpty()) {
+                    startOver(found)
+                } else {
+                    moveTasks(found, Display.DEFAULT_DISPLAY)
+                }
             } finally {
                 movingTasks = false
             }
@@ -751,6 +763,28 @@ internal class FloatingWindow(
             }
         }
         return true
+    }
+
+    /**
+     * Moving a permission prompt restarts the screen that asked for it, and some apps take that as
+     * "no". So when an app asks as soon as it opens, drop it and start it again on the phone's
+     * screen, where the prompt can be answered normally. Returns the app's new task.
+     */
+    private suspend fun startOver(tasks: List<RootTask>): List<RootTask> = withContext(Dispatchers.IO) {
+        val shell = shizuku.shellOrNull() ?: return@withContext emptyList()
+        startedAt = 0
+        try {
+            tasks.forEach { shell.removeTask(it.id) }
+            val error = shell.startActivityOnDisplay(app.component.flattenToString(), Display.DEFAULT_DISPLAY, false)
+            Log.i(TAG, "Started ${app.packageName} again on the screen: ${error.ifEmpty { "ok" }}")
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not start ${app.packageName} again", e)
+        }
+        delay(LAUNCH_POLL_MS)
+        currentTasks().orEmpty()
+            .filter { it.displayId == Display.DEFAULT_DISPLAY }
+            .filter { it.topPackage == app.packageName || it.topPackage.endsWith(PERMISSION_CONTROLLER) }
+            .take(1)
     }
 
     private fun awaitReturn(taskIds: Set<Int>) {
@@ -844,6 +878,8 @@ internal class FloatingWindow(
         const val COLOR_ON_SURFACE = 0xFFF1F2F8.toInt()
         const val COLOR_MUTED = 0xFF9DA3B8.toInt()
         const val MIN_FIT = 0.25f
+        const val PERMISSION_CONTROLLER = ".permissioncontroller"
+        const val FIRST_RUN_MS = 10_000L
         const val LAUNCH_POLLS = 8
         const val LAUNCH_POLL_MS = 400L
         const val RETURN_POLL_MS = 700L

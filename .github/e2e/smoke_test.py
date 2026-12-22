@@ -676,6 +676,8 @@ def permission_prompt():
     returned = wait_for(lambda: virtual_display(CAMERA) and window_showing(CAMERA), 25)
     time.sleep(3)
     screenshot("permission-answered")
+    granted = "android.permission.CAMERA: granted=true" in shell(f"dumpsys package {CAMERA}")
+    record("the permission can be granted", granted)
     record("app returns to its window after the prompt", returned, f"displays={displays_of(CAMERA)}")
 
 

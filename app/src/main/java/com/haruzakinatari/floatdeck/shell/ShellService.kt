@@ -149,6 +149,10 @@ class ShellService : IShellService.Stub() {
         if (failed) result.output.take(300).ifEmpty { "am exited with ${result.exitCode}" } else ""
     }
 
+    override fun removeTask(taskId: Int) {
+        binderSafe { exec("am", "stack", "remove", taskId.toString()) }
+    }
+
     private fun releaseAll() {
         displays.values.forEach { runCatching { it.release() } }
         displays.clear()

@@ -41,4 +41,7 @@ interface IShellService {
 
     /** Moves a root task to the front of a display. Returns an empty string on success. */
     String moveTask(int taskId, int displayId) = 11;
+
+    /** Closes a root task and every screen in it. */
+    void removeTask(int taskId) = 12;
 }
