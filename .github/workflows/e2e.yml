@@ -27,10 +27,14 @@ concurrency:
 
 jobs:
   smoke:
-    name: Smoke test (Android 14 emulator)
+    name: Smoke test (Android API ${{ matrix.api }} emulator)
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ["34", "36"]
     steps:
       - uses: actions/checkout@v7
 
@@ -59,7 +63,7 @@ jobs:
 
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           profile: pixel_6
@@ -71,35 +75,15 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: emulator-screenshots
+          name: emulator-screenshots-api-${{ matrix.api }}
           path: e2e-out/
 
       - name: Publish a compact report
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
+          API: ${{ matrix.api }}
         run: |
           [ -d e2e-out ] || exit 0
           python3 -m pip install -q pillow
-          python3 - <<'PY'
-          import base64, glob, json, os, subprocess, zipfile
-          from PIL import Image
-          with zipfile.ZipFile("report.zip", "w", zipfile.ZIP_DEFLATED) as z:
-              for path in sorted(glob.glob("e2e-out/*")):
-                  name = os.path.basename(path)
-                  if path.endswith(".png") and os.path.getsize(path) > 0:
-                      image = Image.open(path).convert("RGB")
-                      image.thumbnail((600, 600) if image.width > image.height else (400, 900))
-                      image.save("shot.jpg", quality=82)
-                      z.write("shot.jpg", name[:-4] + ".jpg")
-                  else:
-                      z.write(path, name)
-          body = {"encoding": "base64", "content": base64.b64encode(open("report.zip", "rb").read()).decode()}
-          json.dump(body, open("blob.json", "w"))
-          sha = subprocess.check_output(["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/git/blobs",
-                                         "--input", "blob.json", "--jq", ".sha"], text=True).strip()
-          print(f"::notice title=E2E-REPORT-BLOB::{sha}")
-          if os.path.exists("e2e-out/results.txt"):
-              text = "\n".join(line[:150] for line in open("e2e-out/results.txt").read().splitlines())[:4000]
-              print("::notice title=E2E-RESULTS::" + text.replace("%", "%25").replace("\n", "%0A"))
-          PY
+          python3 .github/e2e/report.py
