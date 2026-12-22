@@ -131,15 +131,12 @@ class ShellService : IShellService.Stub() {
         if (results.all { it.exitCode == 0 }) "" else results.joinToString { it.output }.take(300)
     }
 
-    override fun overlayBlockers(): Array<String> = binderSafe {
-        if (displays.isEmpty()) {
-            emptyArray()
-        } else {
-            WindowDump.overlayBlockers(exec("dumpsys", "window", "windows").output)
-                .filter { displays.containsKey(it.displayId) }
-                .map { "${it.displayId} ${it.packageName}" }
-                .toTypedArray()
-        }
+    override fun screenState(): Array<String> = binderSafe {
+        val state = WindowDump.read(exec("dumpsys", "window", "windows").output)
+        val blocked = state.blockers
+            .filter { displays.containsKey(it.displayId) }
+            .map { "blocked ${it.displayId} ${it.packageName}" }
+        (blocked + "keyboard ${state.keyboardTop}").toTypedArray()
     }
 
     override fun rootTasks(): Array<String> = binderSafe {

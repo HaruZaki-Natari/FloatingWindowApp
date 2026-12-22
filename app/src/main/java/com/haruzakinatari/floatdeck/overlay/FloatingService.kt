@@ -29,9 +29,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Foreground service that owns every overlay: the bubble, the quick launch panel and the floating
@@ -51,7 +53,8 @@ class FloatingService : Service() {
     private val windows = LinkedHashMap<String, FloatingWindow>()
     private var pendingOpens = 0
     private var latestStartId = 0
-    private var blockerMonitor: Job? = null
+    private var screenMonitor: Job? = null
+    private val screenPokes = Channel<Unit>(Channel.CONFLATED)
 
     private val serviceLost: () -> Unit = {
         if (windows.isNotEmpty()) {
@@ -78,6 +81,10 @@ class FloatingService : Service() {
 
         override fun minimizedSlot(window: FloatingWindow): Int =
             windows.values.filter { it.minimized }.indexOf(window).coerceAtLeast(0)
+
+        override fun onInteraction() {
+            screenPokes.trySend(Unit)
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -215,25 +222,36 @@ class FloatingService : Service() {
             windows[app.packageName] = window
             window.show()
             raiseChrome()
-            watchForOverlayBlockers()
+            watchScreen()
         }
     }
 
-    /** Notices when a screen inside a window makes Android hide every overlay. */
-    private fun watchForOverlayBlockers() {
-        if (blockerMonitor?.isActive == true) return
-        blockerMonitor = scope.launch {
+    /**
+     * Watches for what only the shell can see while windows are open: screens that make Android hide
+     * every overlay, and the on-screen keyboard.
+     */
+    private fun watchScreen() {
+        if (screenMonitor?.isActive == true) return
+        screenMonitor = scope.launch {
             val power = getSystemService(PowerManager::class.java)
             while (windows.isNotEmpty()) {
-                delay(BLOCKER_POLL_MS)
+                // A touch is what usually opens the keyboard or a new screen, so look soon after one.
+                if (withTimeoutOrNull(SCREEN_POLL_MS) { screenPokes.receive() } != null) delay(TOUCH_SETTLE_MS)
                 val shell = floatDeck.shizuku.shellOrNull() ?: continue
                 if (!power.isInteractive) continue
-                val blockers = withContext(Dispatchers.IO) { runCatching { shell.overlayBlockers() }.getOrNull() }
+                val state = withContext(Dispatchers.IO) { runCatching { shell.screenState() }.getOrNull() }
                     ?: continue
-                for (blocker in blockers) {
-                    val (displayId, packageName) = blocker.split(' ', limit = 2)
-                    windows.values.firstOrNull { it.virtualDisplayId == displayId.toInt() }
-                        ?.onOverlaysBlocked(packageName)
+                var handled = false
+                for (line in state) {
+                    val parts = line.split(' ', limit = 3)
+                    when (parts[0]) {
+                        // One screen at a time: moving it changes what the others are reported as.
+                        "blocked" -> if (!handled) {
+                            handled = windows.values.firstOrNull { it.virtualDisplayId == parts[1].toInt() }
+                                ?.onOverlaysBlocked(parts[2]) == true
+                        }
+                        "keyboard" -> windows.values.forEach { it.onKeyboard(parts[1].toInt()) }
+                    }
                 }
             }
         }
@@ -303,7 +321,8 @@ class FloatingService : Service() {
         private const val EXTRA_APP = "app"
         private const val NOTIFICATION_ID = 1
         private const val MAX_WINDOWS = 4
-        private const val BLOCKER_POLL_MS = 1000L
+        private const val SCREEN_POLL_MS = 1000L
+        private const val TOUCH_SETTLE_MS = 400L
 
         var isRunning = false
             private set

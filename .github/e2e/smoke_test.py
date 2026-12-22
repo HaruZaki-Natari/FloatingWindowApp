@@ -284,6 +284,23 @@ def task_of(package):
     return next(((task, display) for task, display, top in root_tasks() if top == package), None)
 
 
+def keyboard_top():
+    """Top of the on-screen keyboard, from the input method window; None while it is hidden."""
+    block = re.search(r"Window #\d+ Window\{\S+ u\d+ InputMethod\}.*?(?=\n  Window #|\Z)",
+                      shell("dumpsys window windows"), re.S)
+    if block is None or "mViewVisibility=0x0 " not in block.group(0) or "mHasSurface=true" not in block.group(0):
+        return None
+    frame = re.search(r"\bm?[Ff]rame=\[-?\d+,(-?\d+)\]", block.group(0))
+    inset = re.search(r"mGivenContentInsets=\[-?\d+,(\d+)\]", block.group(0))
+    return int(frame.group(1)) + int(inset.group(1)) if frame and inset else None
+
+
+def screen_now():
+    """The screen's current width and height, which follow its rotation."""
+    bounds = re.search(r"mGlobalConfiguration=.*?mBounds=Rect\(0, 0 - (\d+), (\d+)\)", shell("dumpsys window windows"))
+    return tuple(map(int, bounds.groups())) if bounds else SCREEN
+
+
 def app_crashes():
     crash = adb("logcat", "-d", "-b", "crash", check=False)
     return crash if PKG in crash else ""
@@ -457,6 +474,8 @@ def open_clock():
     screenshot("window-clock")
     record("window appears", shown, str(card_of(CLOCK)))
     record("app runs on a virtual display", on_virtual and 0 not in displays_of(CLOCK), f"displays={displays_of(CLOCK)}")
+    global CLOCK_CARD
+    CLOCK_CARD = card_of(CLOCK)
     save("windows-after-open.txt", shell("dumpsys window windows"))
     save("stack-after-open.txt", shell("am stack list"))
 
@@ -490,8 +509,11 @@ def type_inside():
         if field is not None:
             tap(*inner_point(CLOCK, field))
             shown = wait_for(keyboard_shown, 8)
-    time.sleep(1.5)
+    time.sleep(2.5)
     record("keyboard opens for the floating app", shown)
+    top = keyboard_top()
+    card = card_of(CLOCK)
+    record("window moves out of the keyboard's way", top is not None and card[3] <= top + dp(2), f"keyboard={top} card={card}")
     typed = type_on_keyboard("tokyo")
     time.sleep(2)
     screenshot("window-keyboard")
@@ -511,6 +533,8 @@ def back_button():
     screenshot("window-after-back")
     hide_keyboard()
     record("back button in the title bar", activities().get(display, []) == CLOCK_HOME, str(activities().get(display)))
+    time.sleep(2.5)
+    record("window returns once the keyboard closes", card_of(CLOCK) == CLOCK_CARD, f"{CLOCK_CARD} -> {card_of(CLOCK)}")
 
 
 @step("open a second app from the bubble panel")
@@ -600,12 +624,17 @@ def already_running():
 @step("Settings, which hides overlays")
 def settings_full_screen():
     shell(f"am force-stop {SETTINGS}")
+    save("settings-before.txt", shell("am stack list"))
     open_from_panel(SETTINGS)
     full = wait_for(lambda: task_of(SETTINGS) is not None and task_of(SETTINGS)[1] == 0
                     and card_of(SETTINGS) is None, 20)
     time.sleep(1)
     screenshot("settings-full-screen")
+    save("settings-after.txt", shell("am stack list"))
     record("Settings goes full screen instead of hiding FloatDeck", full, str(task_of(SETTINGS)))
+    front = next((top for _, display, top in root_tasks() if display == 0), None)
+    record("Settings is what's on the screen", front == SETTINGS, f"front={front}")
+    record("the other window keeps its app", virtual_display(FILES), f"displays={displays_of(FILES)}")
     key("KEYCODE_HOME")
     back = wait_for(lambda: showing("FloatDeck:bubble") and window_showing(FILES), 10)
     time.sleep(1)
@@ -644,13 +673,28 @@ def permission_prompt():
 
 @step("rotate the screen")
 def rotate():
+    def windows_on_screen():
+        width, height = screen_now()
+        cards = [card for card in (card_of(FILES), card_of(CAMERA), card_of(CLOCK)) if card]
+        fine = all(left < width - dp(48) and right > dp(48) and 0 <= top < height - dp(44) and bottom - top <= height
+                   for left, top, right, bottom in cards)
+        return bool(cards) and fine, f"screen={(width, height)} windows={cards}"
+
+    # The launcher stays in portrait, so rotate with an app in front that follows the sensor.
+    open_app()
     shell("settings put system accelerometer_rotation 0")
     shell("settings put system user_rotation 1")
     time.sleep(4)
     screenshot("landscape")
-    record("survives rotation", window_showing(FILES) and not app_crashes(), str(card_of(FILES)))
+    fine, detail = windows_on_screen()
+    width, height = screen_now()
+    record("windows stay on screen in landscape", width > height and fine and not app_crashes(), detail)
     shell("settings put system user_rotation 0")
-    time.sleep(3)
+    time.sleep(4)
+    screenshot("portrait-again")
+    record("windows stay on screen back in portrait", *windows_on_screen())
+    key("KEYCODE_HOME")
+    time.sleep(1.5)
 
 
 @step("long press a chip to close it")
@@ -700,9 +744,9 @@ def app_screens():
     swipe(SCREEN[0] // 2, SCREEN[1] * 3 // 4, SCREEN[0] // 2, SCREEN[1] // 4, 300)
     time.sleep(1.5)
     screenshot("settings-bottom")
-    tap_when_visible("back")
-    time.sleep(1)
-    record("app screens", True)
+    key("KEYCODE_BACK")
+    time.sleep(1.5)
+    record("app screens", find("home") is not None)
 
 
 @step("system pop-up engine")
@@ -742,6 +786,7 @@ def system_engine():
 
 
 CLOCK_HOME = []
+CLOCK_CARD = None
 
 
 def main():
@@ -762,10 +807,7 @@ def main():
     ):
         run()
 
-    save("logcat-floatdeck.txt", "\n".join(
-        line for line in adb("logcat", "-d", check=False).splitlines()
-        if re.search(r"FloatDeck|floatdeck|AndroidRuntime|Shizuku", line)
-    )[-200_000:])
+    save("logcat.txt", adb("logcat", "-d", check=False))
     crashes = app_crashes()
     save("crashes.txt", crashes)
     record("no crashes (Shizuku engine)", not crashes, crashes[:600])

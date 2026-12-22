@@ -30,8 +30,11 @@ interface IShellService {
     /** Turns on the system freeform windowing developer settings. */
     String enableFreeformSettings() = 8;
 
-    /** "displayId package" for each of our displays showing a screen that hides app overlays. */
-    String[] overlayBlockers() = 9;
+    /**
+     * "blocked displayId package" for each of our displays showing a screen that hides app
+     * overlays, and "keyboard top" (0 while hidden).
+     */
+    String[] screenState() = 9;
 
     /** "taskId displayId topPackage" for every root task, front to back. */
     String[] rootTasks() = 10;

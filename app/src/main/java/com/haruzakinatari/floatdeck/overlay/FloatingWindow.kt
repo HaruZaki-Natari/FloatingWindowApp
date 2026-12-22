@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Point
 import android.graphics.SurfaceTexture
 import android.graphics.drawable.Drawable
 import android.os.RemoteException
@@ -60,6 +61,9 @@ internal class FloatingWindow(
         fun onRaised(window: FloatingWindow)
         fun onClosed(window: FloatingWindow)
         fun minimizedSlot(window: FloatingWindow): Int
+
+        /** The user did something in a window. */
+        fun onInteraction()
     }
 
     private val shadow = context.dp(10)
@@ -99,6 +103,13 @@ internal class FloatingWindow(
     private var session: Job? = null
     private var awaitingReturn: Job? = null
     private var movingTasks = false
+    private var keyboardTop = 0
+
+    /** Where the window was before it stepped aside for the keyboard. */
+    private var beforeKeyboard: Point? = null
+
+    /** Uniform scale of the whole window, below 1 only while it makes room for the keyboard. */
+    private var fit = 1f
     private var hasFrame = false
     private var closed = false
 
@@ -145,7 +156,10 @@ internal class FloatingWindow(
         texture.surfaceTextureListener = textureListener
         texture.setOnTouchListener { view, event ->
             forwardTouch(view, event)
-            if (event.actionMasked == MotionEvent.ACTION_UP) view.post { bringToFront() }
+            if (event.actionMasked == MotionEvent.ACTION_UP) {
+                view.post { bringToFront() }
+                host.onInteraction()
+            }
             true
         }
     }
@@ -185,7 +199,11 @@ internal class FloatingWindow(
                     startX = params.x
                     startY = params.y
                 },
-                onDrag = { dx, dy -> moveTo(startX + dx, startY + dy) },
+                onDrag = { dx, dy ->
+                    // Where the user puts it wins over where it was before the keyboard.
+                    beforeKeyboard = null
+                    moveTo(startX + dx, startY + dy)
+                },
                 onEnd = { bar.post { bringToFront() } },
             ),
         )
@@ -231,7 +249,11 @@ internal class FloatingWindow(
                     startWidth = cardWidth
                     startHeight = cardHeight
                 },
-                onDrag = { dx, dy -> previewResize(startWidth + dx, startHeight + dy) },
+                onDrag = { dx, dy ->
+                    beforeKeyboard = null
+                    applyFit(1f)
+                    previewResize(startWidth + dx, startHeight + dy)
+                },
                 onEnd = { dragged -> if (dragged) commitResize() },
             ),
         )
@@ -291,6 +313,8 @@ internal class FloatingWindow(
     /** Hides the window but keeps the app running; a small chip brings it back. */
     fun minimize() {
         if (minimized || closed) return
+        endKeyboardFit()
+        keyboardTop = 0
         minimized = true
         card.animate().alpha(0f).scaleX(0.6f).scaleY(0.6f).setDuration(180)
             .withEndAction {
@@ -315,7 +339,67 @@ internal class FloatingWindow(
         bringToFront()
     }
 
+    /**
+     * Overlays are drawn above the keyboard, so make room while it is open: move up, and shrink if
+     * that is not enough. The virtual display keeps its size, because resizing it could restart the
+     * app and close the keyboard.
+     */
+    fun onKeyboard(top: Int) {
+        if (top == keyboardTop || closed || minimized) return
+        keyboardTop = top
+        if (top > 0) fitAbove(top) else endKeyboardFit()
+    }
+
+    private fun fitAbove(limit: Int) {
+        val home = beforeKeyboard ?: Point(params.x, params.y)
+        val topInset = windowManager.screenInfo(context).topInset
+        val scale = ((limit - topInset) / cardHeight.toFloat()).coerceIn(MIN_FIT, 1f)
+        val y = (home.y + shadow).coerceAtMost(limit - (cardHeight * scale).roundToInt()).coerceAtLeast(topInset)
+        if (scale == 1f && y == home.y + shadow) {
+            endKeyboardFit()
+            return
+        }
+        beforeKeyboard = home
+        applyFit(scale)
+        params.x = home.x + (cardWidth - (cardWidth * scale).roundToInt()) / 2
+        params.y = y - shadow
+        update()
+    }
+
+    /** Puts the window back the way it was before the keyboard opened. */
+    private fun endKeyboardFit() {
+        applyFit(1f)
+        beforeKeyboard?.let {
+            params.x = it.x
+            params.y = it.y
+        }
+        beforeKeyboard = null
+        update()
+    }
+
+    private fun applyFit(scale: Float) {
+        if (scale == fit) return
+        fit = scale
+        card.animate().cancel()
+        card.alpha = 1f
+        // The card keeps its layout size, so the app is not resized, and is only drawn smaller.
+        card.layoutParams = if (scale < 1f) {
+            FrameLayout.LayoutParams(cardWidth, cardHeight)
+        } else {
+            FrameLayout.LayoutParams(MATCH, MATCH)
+        }
+        card.pivotX = 0f
+        card.pivotY = 0f
+        card.scaleX = scale
+        card.scaleY = scale
+        if (scale == 1f) card.resetPivot()
+        params.width = (cardWidth * scale).roundToInt() + shadow * 2
+        params.height = (cardHeight * scale).roundToInt() + shadow * 2
+    }
+
     fun onScreenChanged() {
+        endKeyboardFit()
+        keyboardTop = 0
         val screen = windowManager.screenInfo(context)
         val (w, h) = WindowGeometry.clampSize(cardWidth, cardHeight, screen.width, screen.height, minWidth, minHeight, screen.topInset)
         if (w != cardWidth || h != cardHeight) {
@@ -385,6 +469,7 @@ internal class FloatingWindow(
 
     fun close() {
         if (closed) return
+        Log.i(TAG, "Closing ${app.packageName} on display $displayId")
         closed = true
         awaitingReturn?.cancel()
         removeChip()
@@ -431,6 +516,7 @@ internal class FloatingWindow(
                 retainedTexture = surfaceTexture
                 return false
             }
+            Log.i(TAG, "Surface of ${app.packageName} destroyed")
             releaseSession()
             return true
         }
@@ -582,6 +668,7 @@ internal class FloatingWindow(
         val id = displayId
         val shell = shizuku.shellOrNull() ?: return
         if (id == Display.INVALID_DISPLAY) return
+        host.onInteraction()
         scope.launch {
             val empty = withContext(Dispatchers.IO) {
                 runCatching {
@@ -603,7 +690,7 @@ internal class FloatingWindow(
         scope.launch {
             try {
                 // Moving the task keeps the current screen and back stack.
-                if (moveTasks(displayId, Display.DEFAULT_DISPLAY).isEmpty()) {
+                if (moveTasks(tasksOn(displayId), Display.DEFAULT_DISPLAY).isEmpty()) {
                     val error = withContext(Dispatchers.IO) {
                         runCatching {
                             shell.startActivityOnDisplay(app.component.flattenToString(), Display.DEFAULT_DISPLAY, false)
@@ -630,19 +717,24 @@ internal class FloatingWindow(
      * Android hides every app overlay while certain screens are visible, such as Settings pages and
      * permission prompts, even when they are on a virtual display. Nothing of ours could be seen or
      * touched then, so move those screens to the phone's screen. A prompt returns to the window once
-     * the app itself is in front again.
+     * the app itself is in front again. Returns false if this window is busy and did nothing.
      */
-    fun onOverlaysBlocked(blockerPackage: String) {
-        if (closed || movingTasks || awaitingReturn != null) return
+    fun onOverlaysBlocked(blockerPackage: String): Boolean {
+        if (closed || movingTasks || awaitingReturn != null) return false
+        Log.i(TAG, "$blockerPackage hides overlays on display $displayId (${app.packageName})")
         session?.cancel()
         movingTasks = true
         scope.launch {
-            val moved = try {
-                moveTasks(displayId, Display.DEFAULT_DISPLAY)
+            var found = emptyList<RootTask>()
+            var moved = emptyList<RootTask>()
+            try {
+                found = tasksOn(displayId)
+                moved = moveTasks(found, Display.DEFAULT_DISPLAY)
             } finally {
                 movingTasks = false
             }
-            if (closed) return@launch
+            // With nothing on the display, the screen in question has already gone.
+            if (closed || found.isEmpty()) return@launch
             when {
                 moved.isEmpty() -> {
                     toast(R.string.toast_floating_closed)
@@ -658,6 +750,7 @@ internal class FloatingWindow(
                 }
             }
         }
+        return true
     }
 
     private fun awaitReturn(taskIds: Set<Int>) {
@@ -693,14 +786,8 @@ internal class FloatingWindow(
         movingTasks = true
         scope.launch {
             try {
-                val returned = withContext(Dispatchers.IO) {
-                    currentTasks().orEmpty()
-                        .filter { it.id in taskIds }
-                        // Back-most first, so the front one ends up on top.
-                        .asReversed()
-                        .count { runCatching { shell.moveTask(it.id, target).isEmpty() }.getOrDefault(false) }
-                }
-                if (returned == 0) {
+                val tasks = withContext(Dispatchers.IO) { currentTasks() }.orEmpty().filter { it.id in taskIds }
+                if (moveTasks(tasks, target).isEmpty()) {
                     close()
                 } else {
                     status.visibility = View.GONE
@@ -720,15 +807,26 @@ internal class FloatingWindow(
             .getOrNull()
     }
 
-    /** Moves every task on display [from] to display [to], keeping their order. Returns them front to back. */
-    private suspend fun moveTasks(from: Int, to: Int): List<RootTask> = withContext(Dispatchers.IO) {
+    /** The tasks with a screen on [display], front to back. */
+    private suspend fun tasksOn(display: Int): List<RootTask> = withContext(Dispatchers.IO) {
+        if (display == Display.INVALID_DISPLAY) return@withContext emptyList()
+        currentTasks().orEmpty().filter { it.displayId == display && it.topPackage.isNotEmpty() }
+    }
+
+    /**
+     * Moves [tasks], given front to back, to display [to], keeping their order. Returns the ones that
+     * are there afterwards.
+     */
+    private suspend fun moveTasks(tasks: List<RootTask>, to: Int): List<RootTask> = withContext(Dispatchers.IO) {
         val shell = shizuku.shellOrNull()
-        if (shell == null || from == Display.INVALID_DISPLAY) return@withContext emptyList()
-        currentTasks().orEmpty()
-            .filter { it.displayId == from && it.topPackage.isNotEmpty() }
-            .asReversed()
-            .filter { runCatching { shell.moveTask(it.id, to).isEmpty() }.getOrDefault(false) }
-            .asReversed()
+        if (shell == null || tasks.isEmpty()) return@withContext emptyList()
+        for (task in tasks.asReversed()) {
+            if (task.displayId == to) continue
+            val error = runCatching { shell.moveTask(task.id, to) }.getOrElse { it.toString() }
+            Log.i(TAG, "Moved $task to display $to: ${error.ifEmpty { "ok" }}")
+        }
+        val there = currentTasks().orEmpty().filter { it.displayId == to }.map { it.id }.toSet()
+        tasks.filter { it.id in there }
     }
 
     private fun toast(message: Int) {
@@ -745,6 +843,7 @@ internal class FloatingWindow(
         const val COLOR_TITLE = 0xFF1A1E2C.toInt()
         const val COLOR_ON_SURFACE = 0xFFF1F2F8.toInt()
         const val COLOR_MUTED = 0xFF9DA3B8.toInt()
+        const val MIN_FIT = 0.25f
         const val LAUNCH_POLLS = 8
         const val LAUNCH_POLL_MS = 400L
         const val RETURN_POLL_MS = 700L

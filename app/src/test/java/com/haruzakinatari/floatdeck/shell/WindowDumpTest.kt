@@ -27,14 +27,34 @@ class WindowDumpTest {
             isVisible=false
     """.trimIndent()
 
+    // The keyboard of the same emulator, shown.
+    private val keyboard = """
+          Window #12 Window{8afbc18 u0 InputMethod}:
+            mDisplayId=0 rootTaskId=1 mSession=Session{151c5d9 1553:u0a10140} mClient=android.os.BinderProxy@8cee3fb
+            mOwnerUid=10140 showForAllUsers=false package=com.google.android.inputmethod.latin appop=NONE
+            mViewVisibility=0x0 mHaveFrame=true mObscured=false
+            mGivenContentInsets=[0,1372][0,0] mGivenVisibleInsets=[0,0][0,0]
+            mHasSurface=true isReadyForDisplay()=true mWindowRemovalAllowed=false
+            Frames: parent=[0,128][1080,2400] display=[0,128][1080,2400] frame=[0,128][1080,2400] last=[0,128][1080,2400]
+    """.trimIndent()
+
     @Test
     fun findsTheScreenThatHidesOverlays() {
-        assertEquals(listOf(WindowDump.OverlayBlocker(2, "com.android.settings")), WindowDump.overlayBlockers(dump))
+        val state = WindowDump.read(dump)
+        assertEquals(listOf(WindowDump.OverlayBlocker(2, "com.android.settings")), state.blockers)
+        assertEquals(0, state.keyboardTop)
     }
 
     @Test
     fun ignoresWindowsThatAreNotShowing() {
         val hidden = dump.replace("mViewVisibility=0x0 ", "mViewVisibility=0x8 ")
-        assertEquals(emptyList<WindowDump.OverlayBlocker>(), WindowDump.overlayBlockers(hidden))
+        assertEquals(emptyList<WindowDump.OverlayBlocker>(), WindowDump.read(hidden).blockers)
+    }
+
+    @Test
+    fun findsWhereTheKeyboardStarts() {
+        assertEquals(1500, WindowDump.read("$dump\n$keyboard").keyboardTop)
+        val closed = keyboard.replace("mHasSurface=true", "mHasSurface=false")
+        assertEquals(0, WindowDump.read("$dump\n$closed").keyboardTop)
     }
 }
