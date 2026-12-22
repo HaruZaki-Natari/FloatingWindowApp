@@ -54,6 +54,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -83,6 +84,7 @@ import com.haruzakinatari.floatdeck.ui.theme.DeckColors
 @Composable
 fun HomeScreen(deck: FloatDeckApp, onOpenSettings: () -> Unit, onOpenEngine: () -> Unit) {
     val context = LocalContext.current
+    val focus = LocalFocusManager.current
     val settings by deck.settings.state.collectAsStateWithLifecycle()
     val apps by deck.apps.apps.collectAsStateWithLifecycle()
     val shizukuState by deck.shizuku.state.collectAsStateWithLifecycle()
@@ -121,6 +123,8 @@ fun HomeScreen(deck: FloatDeckApp, onOpenSettings: () -> Unit, onOpenEngine: () 
     }
 
     fun openFloating(app: AppEntry) {
+        // The keyboard would otherwise stay on top of the new window.
+        focus.clearFocus()
         when (Launcher.openFloating(context, app)) {
             LaunchResult.NEEDS_OVERLAY -> context.openOverlaySettings()
             LaunchResult.NEEDS_ENGINE -> onOpenEngine()

@@ -40,6 +40,10 @@ jobs:
         if: failure()
         run: python3 .github/scripts/report_problems.py build.log
 
+      - name: Lint summary
+        if: always()
+        run: python3 .github/scripts/report_problems.py --warnings
+
       - name: Collect the APK
         run: |
           version=$(sed -n 's/.*versionName = "\(.*\)"/\1/p' app/build.gradle.kts)

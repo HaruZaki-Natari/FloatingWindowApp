@@ -64,6 +64,7 @@ fun EngineScreen(deck: FloatDeckApp, onBack: () -> Unit) {
     val settings by deck.settings.state.collectAsStateWithLifecycle()
     val shizuku by deck.shizuku.state.collectAsStateWithLifecycle()
     var permissions by remember { mutableStateOf(DevicePermissions.read(context)) }
+    val rebootMessage = stringResource(R.string.freeform_enabled_reboot)
 
     LifecycleResumeEffect(Unit) {
         deck.shizuku.refresh()
@@ -81,7 +82,7 @@ fun EngineScreen(deck: FloatDeckApp, onBack: () -> Unit) {
             } catch (e: Exception) {
                 e.message.orEmpty()
             }
-            val message = if (error.isEmpty()) context.getString(R.string.freeform_enabled_reboot) else error
+            val message = error.ifEmpty { rebootMessage }
             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
             permissions = DevicePermissions.read(context)
         }
