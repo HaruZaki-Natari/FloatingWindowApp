@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+import android.util.Log
 import com.haruzakinatari.floatdeck.floatDeck
 import com.haruzakinatari.floatdeck.overlay.FloatingService
 
@@ -13,6 +14,10 @@ class BootReceiver : BroadcastReceiver() {
         val booted = intent.action == Intent.ACTION_BOOT_COMPLETED
         if (!booted && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val settings = context.floatDeck.settings
+        Log.i(
+            "FloatDeck",
+            "${intent.action}: start after reboot=${settings.current.startOnBoot}, bubble=${settings.current.bubbleEnabled}",
+        )
         if (booted && !settings.current.startOnBoot) {
             settings.update { it.copy(bubbleEnabled = false) }
             return

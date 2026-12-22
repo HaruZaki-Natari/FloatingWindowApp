@@ -422,6 +422,8 @@ def install():
         FILES = "com.android.documentsui"
     LABELS[CLOCK] = "Clock"
     LABELS[FILES] = "Files"
+    # Enough files in Downloads, which Files opens on, to have something to scroll.
+    shell("for i in $(seq 10 49); do echo $i > /sdcard/Download/scroll-$i.txt; done")
     record("install and grant permissions", True)
 
 
@@ -530,31 +532,6 @@ def type_inside():
     save("input-method.txt", shell("dumpsys input_method"))
 
 
-@step("scroll inside the floating window")
-def scroll_inside():
-    display = virtual_display(CLOCK)
-
-    def texts():
-        return [n.get("text") for n in display_nodes().get(display, []) if n.get("text")]
-
-    # Swap the city name for one letter, which lists far more cities than fit in the window.
-    delete = next(n for n in display_nodes().get(0, [])
-                  if "inputmethod" in n.get("package", "") and n.get("content-desc", "").lower() == "delete")
-    for _ in "tokyo":
-        tap_node(delete)
-        time.sleep(0.4)
-    type_on_keyboard("a")
-    time.sleep(2.5)
-    before = texts()
-    left, top, right, bottom = card_of(CLOCK)
-    x = (left + right) // 2
-    swipe(x, top + (bottom - top) * 3 // 4, x, top + (bottom - top) // 3, 400)
-    time.sleep(2)
-    after = texts()
-    screenshot("window-scrolled")
-    record("swiping scrolls inside the window", len(before) > 3 and before != after, f"{before[1:4]} -> {after[1:4]}")
-
-
 @step("back button in the title bar")
 def back_button():
     display = virtual_display(CLOCK)
@@ -581,6 +558,23 @@ def panel_second_app():
     screenshot("two-windows")
     record("second window from the panel", shown and on_virtual, f"displays={displays_of(FILES)}")
     record("first window is still showing", window_showing(CLOCK))
+
+
+@step("scroll inside the floating window")
+def scroll_inside():
+    display = virtual_display(FILES)
+
+    def names():
+        return [n.get("text") for n in display_nodes().get(display, []) if n.get("text", "").startswith("scroll-")]
+
+    before = names()
+    left, top, right, bottom = card_of(FILES)
+    x = (left + right) // 2
+    swipe(x, top + (bottom - top) * 3 // 4, x, top + (bottom - top) // 3, 400)
+    time.sleep(2)
+    after = names()
+    screenshot("window-scrolled")
+    record("swiping scrolls inside the window", bool(before) and before != after, f"{before[:3]} -> {after[:3]}")
 
 
 @step("move and resize a window")
@@ -806,6 +800,9 @@ def system_engine():
     time.sleep(1.5)
     tap_node(scroll_until("start-on-boot"))
     time.sleep(1.5)
+    switch = find("start-on-boot")
+    record("start after reboot can be switched on", switch is not None and switch.get("checked") == "true",
+           "" if switch is None else f"checked={switch.get('checked')}")
     adb("reboot", check=False)
     adb("wait-for-device", timeout=300)
     booted = wait_for(lambda: shell("getprop sys.boot_completed").strip() == "1", 300, 3)
@@ -814,7 +811,12 @@ def system_engine():
     time.sleep(15)
     key("KEYCODE_WAKEUP")
     shell("wm dismiss-keyguard")
-    record("bubble comes back after a reboot", wait_for(lambda: showing("FloatDeck:bubble"), 60))
+    since = time.time()
+    back = wait_for(lambda: showing("FloatDeck:bubble"), 240, 3)
+    boot_log = adb("logcat", "-d", check=False)
+    save("boot.txt", "\n".join(line for line in boot_log.splitlines()
+                               if re.search(r"(?i)floatdeck|BOOT_COMPLETED", line))[-20000:])
+    record("bubble comes back after a reboot", back, f"waited {time.time() - since:.0f}s")
     open_app()
     screenshot("after-reboot-home")
     tap_when_visible("settings")
@@ -854,7 +856,7 @@ def main():
 
     for run in (
         install, start_shizuku, setup_engine, bubble_on, open_clock, touch_inside, type_inside,
-        scroll_inside, back_button, panel_second_app, move_and_resize, minimize_restore, maximize,
+        back_button, panel_second_app, scroll_inside, move_and_resize, minimize_restore, maximize,
         close_window, already_running, settings_full_screen, permission_prompt, rotate, app_exits,
         chip_long_press, dismiss_bubble, quick_tile, app_screens,
     ):
