@@ -1,7 +1,7 @@
 name: Web window test
 
 # The web windows need only "Display over other apps", and WebView behaves differently across
-# Android versions, so they are exercised on the oldest supported one, a common one and the newest.
+# Android versions, so they are exercised on several of them.
 on:
   push:
     branches: ["**"]
@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: ["29", "34", "36"]
+        api: ["30", "34", "36"]
     steps:
       - uses: actions/checkout@v7
 

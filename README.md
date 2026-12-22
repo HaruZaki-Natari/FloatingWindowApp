@@ -1,51 +1,53 @@
 # FloatDeck
 
-**Every app, floating.** FloatDeck opens your apps in floating windows from a bubble that stays on
-top of the screen.
+**Floating windows over whatever you're doing.** FloatDeck puts websites and your apps in windows on
+top of the screen, from a bubble that is always within reach.
 
 [**Download the latest APK**](https://github.com/HaruZaki-Natari/FloatingWindowApp/releases/latest)
 · Android 10 or newer · [ภาษาไทย](#ภาษาไทย)
 
 ## Features
 
-- A floating bubble with a quick launch panel: search, pinned apps, one tap to float an app.
-- Up to four windows. Drag them by the title bar, resize them from the corner, use back, minimize
-  to a chip, go full screen or close.
-- An app that is already running moves into its window without restarting, and full screen moves it
-  back out the same way.
-- Windows move out of the way of the on-screen keyboard, stay on screen when you turn the phone,
-  and close when their app does.
+- **Web windows:** YouTube, Google, Facebook, Translate or any address in a window you drag anywhere
+  and resize from the corner, over any app. They need no setup beyond *Display over other apps*.
+- **App windows:** your installed apps in floating windows, with one of the engines below.
+- A floating bubble with a quick launch panel: web shortcuts, search, pinned apps.
+- Seven themes: Nebula, Ocean, Sunset, Forest, Sakura, Midnight and Daylight.
 - A Quick Settings tile, and an option to bring the bubble back after a reboot.
 
 ## Set up
 
-1. Install the APK, open FloatDeck and allow **Display over other apps**.
-2. Set up one window engine:
+1. Install the APK, open FloatDeck and allow **Display over other apps**. Web windows work now:
+   tap a shortcut or type an address.
+2. To float installed apps, set up one window engine:
 
    | Engine | What you get | What you need |
    | --- | --- | --- |
-   | **Shizuku** (recommended) | FloatDeck's own windows, as listed above | The free [Shizuku](https://shizuku.rikka.app/) app, started with Wireless debugging (Android 11+) or `adb` from a computer. Without root, start it again after each reboot. |
+   | **Shizuku** | FloatDeck's own windows: drag, resize, back, minimize, full screen, close. A running app moves in without restarting. | The free [Shizuku](https://shizuku.rikka.app/) app, started with Wireless debugging (Android 11+) or `adb` from a computer. Without root, start it again after each reboot. |
+   | **Android bubbles** | Apps open in Android's own floating bubbles. Android decides their size and place. | Android 11+. Allow notifications, and under *Bubbles* choose *All conversations can bubble*. |
    | **System pop-up view** | Your phone's native freeform windows | Nothing on phones that already support freeform. Otherwise enable *Freeform windows* in Developer options and reboot. |
 
 3. Turn on the floating bubble.
 
 ## Limitations
 
-- **Settings pages and permission prompts can't float.** Android hides all overlays while they are
-  on screen, so FloatDeck opens them full screen and the app returns to its window afterwards. A
-  few apps treat a prompt that changed screens as declined; if one does, open it normally once and
-  allow the permission there.
-- Screens that block screen capture (many banking and video apps) may show black in a window.
+- **Web windows show websites, not installed apps.** Google may refuse to sign you in inside them.
+  Uploading files, the camera, the microphone and location are not available there.
+- **Android bubbles** can't be moved or resized by FloatDeck, and some apps open full screen instead.
+- **Settings pages and permission prompts can't float** in FloatDeck's windows, because Android hides
+  overlays there. With Shizuku they open full screen and the app returns to its window afterwards.
+- Screens that block screen capture (many banking and video apps) may show black in an app window.
 - With Shizuku on Android 10–12, some apps can't open further screens inside a window.
-- The automated tests run on an Android 14 emulator only. Phone makers change windowing behaviour,
-  so results on your phone may differ.
+- Phone makers change windowing behaviour, so results on your phone may differ from the emulators
+  the tests run on.
 
 ## Privacy
 
-FloatDeck has no internet permission. With the Shizuku engine it runs a small helper with ADB
-(shell) rights, which creates each window's virtual display, starts apps on it, forwards your
-touches, reads window and task state, and moves or closes tasks. The code is in
-[`shell/`](app/src/main/java/com/haruzakinatari/floatdeck/shell).
+The internet permission is there for web windows only; FloatDeck itself sends nothing anywhere. The
+pages you open behave as in a browser, and their cookies stay in the app. With the Shizuku engine it
+runs a small helper with ADB (shell) rights, which creates each window's virtual display, starts
+apps on it, forwards your touches, reads window and task state, and moves or closes tasks. The code
+is in [`shell/`](app/src/main/java/com/haruzakinatari/floatdeck/shell).
 
 ## Build
 
@@ -55,8 +57,10 @@ With JDK 21 and the Android SDK:
 ./gradlew testDebugUnitTest lintRelease assembleRelease
 ```
 
-GitHub Actions builds every push and runs [an emulator test](.github/e2e/smoke_test.py). A push
-whose last commit message contains `[release]`, or a `v*` tag, publishes a release.
+GitHub Actions builds every push and runs emulator tests of the
+[web windows](.github/e2e/web_test.py), the [bubbles engine](.github/e2e/bubble_test.py) and the
+[Shizuku and system engines](.github/e2e/smoke_test.py). A push whose last commit message contains
+`[release]`, or a `v*` tag, publishes a release.
 
 ### Signing
 
@@ -67,23 +71,27 @@ that installs over the released app. It also means anyone can sign an APK that w
 
 ## ภาษาไทย
 
-FloatDeck เปิดแอปในหน้าต่างลอย โดยกดจากปุ่มลอย (bubble) ที่อยู่บนหน้าจอตลอด
+FloatDeck เปิดเว็บและแอปในหน้าต่างลอยทับหน้าจอ เรียกใช้จากปุ่มลอย (bubble) ได้ตลอด
 
 **ติดตั้ง**
 
 1. ดาวน์โหลด APK จาก [หน้า Releases](https://github.com/HaruZaki-Natari/FloatingWindowApp/releases/latest)
-   แล้วอนุญาต **แสดงทับแอปอื่น (Display over other apps)**
-2. เลือกตัวจัดการหน้าต่างหนึ่งแบบ:
-   - **Shizuku** (แนะนำ): ติดตั้งแอป [Shizuku](https://shizuku.rikka.app/) แล้วเริ่มด้วย Wireless debugging
-     (Android 11 ขึ้นไป) หรือใช้ `adb` จากคอมพิวเตอร์ ถ้าเครื่องไม่ได้ root ต้องเริ่มใหม่หลังรีบูตทุกครั้ง
-   - **System pop-up view**: ใช้หน้าต่าง freeform ของเครื่อง บางรุ่นต้องเปิด *Freeform windows*
-     ใน Developer options แล้วรีบูต
-3. เปิดปุ่มลอย
+   เปิดแอป แล้วอนุญาต **แสดงทับแอปอื่น (Display over other apps)**
+2. **หน้าต่างเว็บใช้ได้ทันที:** กด YouTube, Google, Facebook, แปลภาษา หรือพิมพ์ที่อยู่เว็บ แล้วลากไปไว้ตรงไหนก็ได้
+   และดึงมุมล่างขวาเพื่อย่อขยาย
+3. ถ้าจะให้ **แอปที่ติดตั้งในเครื่อง** ลอย ให้เลือกตัวจัดการหน้าต่างหนึ่งแบบ:
+   - **Shizuku:** หน้าต่างของ FloatDeck เอง ลากและย่อขยายได้ ติดตั้งแอป [Shizuku](https://shizuku.rikka.app/) แล้วเริ่มด้วย
+     Wireless debugging (Android 11 ขึ้นไป) หรือ `adb` จากคอมพิวเตอร์ ถ้าเครื่องไม่ได้ root ต้องเริ่มใหม่หลังรีบูต
+   - **Android bubbles:** ใช้บับเบิลของ Android (Android 11 ขึ้นไป) ไม่ต้องลงแอปเสริม แต่ Android เป็นคนกำหนดขนาดและตำแหน่ง
+   - **System pop-up view:** หน้าต่าง freeform ของเครื่อง บางรุ่นต้องเปิด *Freeform windows* ใน Developer options แล้วรีบูต
+
+**ธีม:** มี 7 แบบ เลือกได้ในหน้าตั้งค่า
 
 **ข้อจำกัด**
 
-- หน้า Settings และหน้าต่างขอสิทธิ์ (permission) ลอยไม่ได้ เพราะ Android ซ่อนหน้าต่างซ้อนทุกชนิดในหน้าเหล่านั้น
-  FloatDeck จึงเปิดเต็มจอแทน
-- หน้าที่ห้ามจับภาพหน้าจอ (แอปธนาคารและแอปวิดีโอหลายตัว) อาจขึ้นจอดำในหน้าต่างลอย
-- ทดสอบอัตโนมัติบน Android 14 emulator เท่านั้น ผลบนมือถือจริงแต่ละรุ่นอาจต่างกัน
-- ไฟล์ keystore ใน repo เป็นแบบเปิดเผย ให้ติดตั้ง FloatDeck จากหน้า Releases ของ repo นี้เท่านั้น
+- หน้าต่างเว็บเปิดได้เฉพาะเว็บไซต์ ไม่ใช่แอปในเครื่อง, Google อาจไม่ยอมให้ล็อกอินในหน้าต่างนี้, อัปโหลดไฟล์ กล้อง ไมค์ และตำแหน่งใช้ไม่ได้
+- บับเบิลของ Android ลากหรือย่อขยายจาก FloatDeck ไม่ได้ และบางแอปจะเปิดเต็มจอ
+- หน้า Settings และหน้าต่างขอสิทธิ์ลอยในหน้าต่างของ FloatDeck ไม่ได้ เพราะ Android ซ่อนหน้าต่างซ้อนในหน้าเหล่านั้น
+- แอปธนาคารและแอปวิดีโอบางตัวอาจขึ้นจอดำในหน้าต่างแอป
+- มือถือแต่ละยี่ห้อจัดการหน้าต่างไม่เหมือนกัน ผลบนเครื่องจริงอาจต่างจากตอนทดสอบบน emulator
+- กุญแจที่ใช้เซ็นแอปเปิดเผยอยู่ใน repo ให้ติดตั้ง FloatDeck จากหน้า Releases ของ repo นี้เท่านั้น

@@ -36,13 +36,16 @@ PAGE = """<!doctype html><meta name="viewport" content="width=device-width,initi
 const report = (what) => fetch('/log?' + encodeURIComponent(what), {cache: 'no-store'});
 onpageshow = () => report('page=1 width=' + innerWidth +
   ' dark=' + matchMedia('(prefers-color-scheme: dark)').matches + ' ua=' + navigator.userAgent);
+document.addEventListener('visibilitychange', () => report('visibility=' + document.visibilityState));
 document.getElementById('name').oninput = (e) => report('name=' + e.target.value);
 document.getElementById('fruit').onchange = (e) => report('fruit=' + e.target.value);
 document.getElementById('day').onclick = (e) => report('day=' + e.target.type);
 document.getElementById('ask').onclick = () => report('confirm=' + confirm('Proceed?'));
 </script>"""
 SECOND = """<!doctype html><title>Second page</title><h1>Second</h1>
-<script>onpageshow = () => fetch('/log?page%3D2', {cache: 'no-store'});</script>"""
+<script>onpageshow = () => fetch('/log?page%3D2', {cache: 'no-store'});
+document.addEventListener('visibilitychange', () =>
+  fetch('/log?visibility%3D' + document.visibilityState, {cache: 'no-store'}));</script>"""
 
 reports = []
 
@@ -124,7 +127,13 @@ def open_window():
     time.sleep(1)
     shell(f"input text localhost:{PORT}/test.html")
     time.sleep(1)
-    tap_node(wait_node("web-go", timeout=10))
+    screenshot("typing-address")
+    go = wait_node("web-go", timeout=10)
+    record("the address field stays above the keyboard", go is not None)
+    if go is not None:
+        tap_node(go)
+    else:
+        key("KEYCODE_ENTER")
     shown = wait_for(lambda: e2e.showing(WINDOW), 20)
     loaded = reported("page=1", 30)
     time.sleep(2)
@@ -230,11 +239,13 @@ def back_and_focus():
 
 @e2e.step("minimize, maximize")
 def minimize_maximize():
+    reports.clear()
     tap(*title_button(2))
     chip = wait_for(lambda: e2e.frame_of(CHIP), 8)
-    time.sleep(1.5)
+    time.sleep(4)
     screenshot("minimized")
     record("minimize to a chip", chip, str(chip))
+    record("the page keeps running while minimized", "visibility=hidden" not in reports, str(reports))
     tap(*e2e.center(chip))
     gone = wait_for(lambda: e2e.frame_of(CHIP) is None, 8)
     time.sleep(1.5)
@@ -262,8 +273,19 @@ def youtube():
     record("YouTube opens in its own window", shown and e2e.showing(WINDOW), str(card(YOUTUBE)))
 
 
+def drag_to(title, top_fraction):
+    """Drags a window by its title bar so that its top is at this fraction of the screen's height."""
+    left, top, _, _ = card(title)
+    y = int(e2e.SCREEN[1] * top_fraction)
+    e2e.swipe(left + e2e.dp(70), top + e2e.dp(22), left + e2e.dp(70), y + e2e.dp(22), 500)
+    time.sleep(1.2)
+
+
 @e2e.step("themes")
 def themes():
+    # Out of the way of the theme picker.
+    for title in (WINDOW, YOUTUBE):
+        drag_to(title, 0.62)
     for theme in ("daylight", "sakura"):
         e2e.open_app()
         tap_node(wait_node("settings", timeout=15))
@@ -277,6 +299,8 @@ def themes():
         time.sleep(2)
         screenshot(f"windows-{theme}")
     record("themes change with the windows open", alive() and e2e.showing(WINDOW) and e2e.showing(YOUTUBE))
+    for title in (WINDOW, YOUTUBE):
+        drag_to(title, 0.2)
 
 
 @e2e.step("close")

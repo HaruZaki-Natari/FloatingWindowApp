@@ -18,7 +18,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
@@ -149,12 +152,14 @@ fun HomeScreen(deck: FloatDeckApp, onOpenSettings: () -> Unit, onOpenEngine: () 
         FloatingService.openWeb(context, url)
     }
 
-    val insets = WindowInsets.safeDrawing.asPaddingValues()
+    val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 78.dp),
             modifier = Modifier
                 .fillMaxSize()
+                // Shrinks above the keyboard, which scrolls the field being typed in into view.
+                .imePadding()
                 .testTag("home"),
             contentPadding = PaddingValues(
                 start = 16.dp,
