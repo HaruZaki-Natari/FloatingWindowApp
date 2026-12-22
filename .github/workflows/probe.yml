@@ -1,0 +1,47 @@
+name: probe
+on:
+  push:
+    branches: ["arena/4b9f6384-floatingwindowapp"]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe toolchain
+        run: |
+          python3 - <<'PY'
+          import re, subprocess, urllib.request, os, glob
+          def get(u):
+              return urllib.request.urlopen(u, timeout=60).read().decode()
+          def stable(vs):
+              vs=[v for v in vs if re.fullmatch(r'\d+(\.\d+)+', v)]
+              return sorted(vs, key=lambda v: [int(x) for x in v.split('.')])[-5:]
+          out=[]
+          for group, arts in {
+              "com/android/tools/build": ["gradle"],
+              "androidx/core": ["core-ktx"],
+              "androidx/activity": ["activity-compose"],
+              "androidx/compose": ["compose-bom"],
+              "androidx/compose/material3": ["material3"],
+              "androidx/lifecycle": ["lifecycle-runtime-compose"],
+              "androidx/savedstate": ["savedstate-ktx"],
+          }.items():
+              x=get(f"https://dl.google.com/android/maven2/{group}/group-index.xml")
+              for a in arts:
+                  m=re.search(rf'<{a} versions="([^"]+)"', x)
+                  out.append(f"{a}: {stable(m.group(1).split(',')) if m else None}")
+          for path in ["dev/rikka/shizuku/api","dev/rikka/shizuku/provider","org/jetbrains/kotlinx/kotlinx-coroutines-android","org/jetbrains/kotlin/kotlin-gradle-plugin","org/jetbrains/kotlin/compose-compiler-gradle-plugin"]:
+              x=get(f"https://repo1.maven.org/maven2/{path}/maven-metadata.xml")
+              out.append(f"{path.split('/')[-1]}: {stable(re.findall(r'<version>([^<]+)</version>', x))}")
+          # AGP runtime KGP dependency
+          try:
+              agp=stable(re.search(r'<gradle versions="([^"]+)"', get("https://dl.google.com/android/maven2/com/android/tools/build/group-index.xml")).group(1).split(','))[-1]
+              pom=get(f"https://dl.google.com/android/maven2/com/android/tools/build/gradle/{agp}/gradle-{agp}.pom")
+              out.append("agp pom kotlin deps: "+str(re.findall(r'<artifactId>(kotlin-gradle-plugin[^<]*)</artifactId>\s*<version>([^<]+)</version>', pom)))
+          except Exception as e:
+              out.append(str(e))
+          home=os.environ.get("ANDROID_HOME","")
+          out.append("platforms: "+" ".join(sorted(os.listdir(home+"/platforms"))[-8:]))
+          out.append("build-tools: "+" ".join(sorted(os.listdir(home+"/build-tools"))[-5:]))
+          out.append("jvms: "+" ".join(sorted(glob.glob('/usr/lib/jvm/*'))))
+          print("::notice title=probe::"+"%0A".join(out))
+          PY
