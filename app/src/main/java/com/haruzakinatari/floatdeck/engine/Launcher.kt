@@ -15,6 +15,7 @@ import android.widget.Toast
 import com.haruzakinatari.floatdeck.R
 import com.haruzakinatari.floatdeck.data.AppEntry
 import com.haruzakinatari.floatdeck.floatDeck
+import com.haruzakinatari.floatdeck.integration.OpenBubbleActivity
 import com.haruzakinatari.floatdeck.overlay.FloatingService
 
 enum class LaunchResult { OPENED, NEEDS_OVERLAY, NEEDS_ENGINE, FAILED }
@@ -31,6 +32,7 @@ object Launcher {
             choice = deck.settings.current.engine,
             shizukuReady = deck.shizuku.state.value == ShizukuState.READY,
             systemSupported = SystemFreeform.isSupported(context),
+            bubblesReady = AppBubbles.state(context) == BubbleState.READY,
         )
     }
 
@@ -45,6 +47,11 @@ object Launcher {
                 }
 
             Engine.SYSTEM -> openSystemWindow(context, app)
+            Engine.BUBBLES -> {
+                context.startActivity(OpenBubbleActivity.intent(context, app.component))
+                LaunchResult.OPENED
+            }
+
             null -> LaunchResult.NEEDS_ENGINE
         }
         when (result) {

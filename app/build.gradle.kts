@@ -15,8 +15,8 @@ android {
         applicationId = "com.haruzakinatari.floatdeck"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 3
+        versionName = "0.2"
     }
 
     signingConfigs {
@@ -91,6 +91,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.savedstate)
     implementation(libs.androidx.profileinstaller)
+    implementation(libs.androidx.webkit)
     implementation(libs.coroutines.android)
 
     implementation(libs.shizuku.api)

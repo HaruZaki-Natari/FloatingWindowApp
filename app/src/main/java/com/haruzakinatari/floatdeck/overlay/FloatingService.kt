@@ -14,16 +14,23 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
+import android.util.Log
 import android.view.ContextThemeWrapper
 import android.view.Display
 import android.view.WindowManager
+import android.webkit.WebSettings
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.haruzakinatari.floatdeck.FloatDeckApp
 import com.haruzakinatari.floatdeck.R
+import com.haruzakinatari.floatdeck.data.WebAddress
+import com.haruzakinatari.floatdeck.data.WebShortcut
+import com.haruzakinatari.floatdeck.engine.Bounds
+import com.haruzakinatari.floatdeck.engine.AppBubbles
 import com.haruzakinatari.floatdeck.engine.WindowGeometry
 import com.haruzakinatari.floatdeck.shell.RootTask
+import com.haruzakinatari.floatdeck.ui.theme.DeckColors
 import com.haruzakinatari.floatdeck.floatDeck
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,41 +57,48 @@ class FloatingService : Service() {
     private var bubble: BubbleController? = null
     private var panel: PanelController? = null
 
-    /** Floating windows by package, in z-order (last is on top). */
-    private val windows = LinkedHashMap<String, FloatingWindow>()
+    /** Floating windows by [OverlayFrame.key], in z-order (last is on top). */
+    private val windows = LinkedHashMap<String, OverlayFrame>()
+    private var theme = DeckColors.theme
     private var pendingOpens = 0
     private var latestStartId = 0
     private var screenMonitor: Job? = null
     private val screenPokes = Channel<Unit>(Channel.CONFLATED)
 
+    private val appWindows get() = windows.values.filterIsInstance<FloatingWindow>()
+
     private val serviceLost: () -> Unit = {
-        if (windows.isNotEmpty()) {
-            closeAllWindows()
+        if (appWindows.isNotEmpty()) {
+            appWindows.forEach { it.close() }
             Toast.makeText(this, R.string.toast_shizuku_stopped, Toast.LENGTH_LONG).show()
             stopIfIdle()
         }
     }
 
-    private val windowHost = object : FloatingWindow.Host {
-        override fun isTopWindow(window: FloatingWindow): Boolean =
+    private val windowHost = object : OverlayFrame.Host {
+        override fun isTopWindow(window: OverlayFrame): Boolean =
             windows.values.lastOrNull { !it.minimized } === window
 
-        override fun onRaised(window: FloatingWindow) {
-            windows.remove(window.app.packageName)
-            windows[window.app.packageName] = window
+        override fun onRaised(window: OverlayFrame) {
+            windows.remove(window.key)
+            windows[window.key] = window
             raiseChrome()
         }
 
-        override fun onClosed(window: FloatingWindow) {
-            if (windows[window.app.packageName] === window) windows.remove(window.app.packageName)
+        override fun onClosed(window: OverlayFrame) {
+            if (windows[window.key] === window) windows.remove(window.key)
             handler.post(::stopIfIdle)
         }
 
-        override fun minimizedSlot(window: FloatingWindow): Int =
+        override fun minimizedSlot(window: OverlayFrame): Int =
             windows.values.filter { it.minimized }.indexOf(window).coerceAtLeast(0)
 
         override fun onInteraction() {
             screenPokes.trySend(Unit)
+        }
+
+        override fun onBoundsChosen(window: OverlayFrame, bounds: Bounds) {
+            if (window is WebWindow) floatDeck.settings.webBounds = bounds
         }
     }
 
@@ -96,6 +110,9 @@ class FloatingService : Service() {
         overlayContext = createOverlayContext()
         windowManager = overlayContext.getSystemService(WindowManager::class.java)
         floatDeck.shizuku.onServiceLost = serviceLost
+        // Loading the web engine takes the longest part of opening the first web window, so do it
+        // before one is asked for, but after whatever started the service.
+        handler.postDelayed({ runCatching { WebSettings.getDefaultUserAgent(overlayContext) } }, WARM_UP_MS)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -108,13 +125,16 @@ class FloatingService : Service() {
         }
         when (intent?.action) {
             ACTION_OPEN -> intent.getStringExtra(EXTRA_APP)?.let { openFloatingWindow(it) }
+            ACTION_WEB -> intent.getStringExtra(EXTRA_URL)?.let { openWebWindow(it) }
             ACTION_SHOW_PANEL -> showPanel()
             ACTION_STOP -> {
                 floatDeck.settings.update { it.copy(bubbleEnabled = false) }
                 panel?.remove()
                 closeAllWindows()
+                AppBubbles.cancelAll(this)
             }
         }
+        syncTheme()
         syncBubble()
         stopIfIdle()
         return START_STICKY
@@ -144,6 +164,64 @@ class FloatingService : Service() {
         if (floatDeck.shizuku.onServiceLost === serviceLost) floatDeck.shizuku.onServiceLost = null
         scope.cancel()
         super.onDestroy()
+    }
+
+    private fun syncTheme() {
+        if (theme == DeckColors.theme) return
+        theme = DeckColors.theme
+        windows.values.forEach { it.restyle() }
+        bubble?.restyle()
+    }
+
+    private fun openWebWindow(url: String) {
+        val site = WebAddress.siteOf(url)
+        val key = "web:$site"
+        val shortcut = WebShortcut.forSite(site)
+        (windows[key] as? WebWindow)?.let { existing ->
+            existing.restore()
+            existing.bringToFront()
+            // Asking for a site's shortcut again only brings its window back, where it was left.
+            if (url != shortcut?.url) existing.load(url)
+            return
+        }
+        if (windows.size >= MAX_WINDOWS) {
+            Toast.makeText(this, R.string.toast_max_windows, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val window = WebWindow(overlayContext, windowManager, key, webWindowBounds(), windowHost, url, shortcut)
+        windows[key] = window
+        try {
+            window.show()
+        } catch (e: Exception) {
+            // Thrown while Android System WebView is missing or being updated.
+            Log.w("FloatDeck", "Could not create a web window", e)
+            windows.remove(key)
+            Toast.makeText(this, R.string.toast_web_unavailable, Toast.LENGTH_LONG).show()
+            return
+        }
+        raiseChrome()
+    }
+
+    /** The size the user last gave a web window, or the default; each further window a step down. */
+    private fun webWindowBounds(): Bounds {
+        val screen = windowManager.screenInfo(overlayContext)
+        val step = overlayContext.dp(26)
+        val index = windows.size
+        val remembered = floatDeck.settings.webBounds
+            ?: return WindowGeometry.defaultBounds(
+                screenWidth = screen.width,
+                screenHeight = screen.height,
+                widthFraction = floatDeck.settings.current.windowSize.widthFraction,
+                index = index,
+                topInset = screen.topInset,
+                cascadeStep = step,
+            )
+        val (width, height) = WindowGeometry.clampSize(
+            remembered.width, remembered.height, screen.width, screen.height,
+            overlayContext.dp(220), overlayContext.dp(220), screen.topInset,
+        )
+        val shifted = Bounds(remembered.x + index * step, remembered.y + index * step, width, height)
+        return WindowGeometry.fitOnScreen(shifted, screen.width, screen.height - screen.bottomInset, screen.topInset)
     }
 
     private fun syncBubble() {
@@ -239,7 +317,7 @@ class FloatingService : Service() {
         if (screenMonitor?.isActive == true) return
         screenMonitor = scope.launch {
             val power = getSystemService(PowerManager::class.java)
-            while (windows.isNotEmpty()) {
+            while (appWindows.isNotEmpty()) {
                 // A touch is what usually opens the keyboard or a new screen, so look soon after one.
                 if (withTimeoutOrNull(SCREEN_POLL_MS) { screenPokes.receive() } != null) delay(TOUCH_SETTLE_MS)
                 val shell = floatDeck.shizuku.shellOrNull() ?: continue
@@ -253,17 +331,17 @@ class FloatingService : Service() {
                     when (parts[0]) {
                         // One screen at a time: moving it changes what the others are reported as.
                         "blocked" -> if (!handled) {
-                            handled = windows.values.firstOrNull { it.virtualDisplayId == parts[1].toInt() }
+                            handled = appWindows.firstOrNull { it.virtualDisplayId == parts[1].toInt() }
                                 ?.onOverlaysBlocked(parts[2]) == true
                         }
-                        "keyboard" -> windows.values.forEach { it.onKeyboard(parts[1].toInt()) }
+                        "keyboard" -> appWindows.forEach { it.onKeyboard(parts[1].toInt()) }
                     }
                 }
                 val tasks = withContext(Dispatchers.IO) {
                     runCatching { shell.rootTasks().map { RootTask.decode(it) } }.getOrNull()
                 } ?: continue
                 // A copy, because a window may remove itself.
-                windows.values.toList().forEach { it.onTasks(tasks) }
+                appWindows.forEach { it.onTasks(tasks) }
             }
         }
     }
@@ -330,10 +408,13 @@ class FloatingService : Service() {
         private const val ACTION_OPEN = "com.haruzakinatari.floatdeck.action.OPEN"
         private const val ACTION_SHOW_PANEL = "com.haruzakinatari.floatdeck.action.SHOW_PANEL"
         private const val ACTION_STOP = "com.haruzakinatari.floatdeck.action.STOP"
+        private const val ACTION_WEB = "com.haruzakinatari.floatdeck.action.WEB"
         private const val EXTRA_APP = "app"
+        private const val EXTRA_URL = "url"
         private const val NOTIFICATION_ID = 1
         private const val MAX_WINDOWS = 4
         private const val SCREEN_POLL_MS = 1000L
+        private const val WARM_UP_MS = 1_200L
         private const val TOUCH_SETTLE_MS = 400L
 
         var isRunning = false
@@ -347,6 +428,11 @@ class FloatingService : Service() {
 
         fun openWindow(context: Context, key: String) {
             start(context, Intent(context, FloatingService::class.java).setAction(ACTION_OPEN).putExtra(EXTRA_APP, key))
+        }
+
+        /** Opens [url] in a web window; needs only "Display over other apps". */
+        fun openWeb(context: Context, url: String) {
+            start(context, Intent(context, FloatingService::class.java).setAction(ACTION_WEB).putExtra(EXTRA_URL, url))
         }
 
         private fun start(context: Context, intent: Intent) {

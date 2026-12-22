@@ -18,7 +18,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
@@ -65,6 +68,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.haruzakinatari.floatdeck.FloatDeckApp
 import com.haruzakinatari.floatdeck.R
 import com.haruzakinatari.floatdeck.data.AppEntry
+import com.haruzakinatari.floatdeck.engine.BubbleState
 import com.haruzakinatari.floatdeck.engine.Engine
 import com.haruzakinatari.floatdeck.engine.LaunchResult
 import com.haruzakinatari.floatdeck.engine.Launcher
@@ -76,6 +80,8 @@ import com.haruzakinatari.floatdeck.ui.components.BrandMark
 import com.haruzakinatari.floatdeck.ui.components.DeckCard
 import com.haruzakinatari.floatdeck.ui.components.GradientButton
 import com.haruzakinatari.floatdeck.ui.components.IconBadge
+import com.haruzakinatari.floatdeck.ui.components.AddressField
+import com.haruzakinatari.floatdeck.ui.components.WebShortcutRow
 import com.haruzakinatari.floatdeck.ui.components.SearchField
 import com.haruzakinatari.floatdeck.ui.components.SectionTitle
 import com.haruzakinatari.floatdeck.ui.components.matching
@@ -103,7 +109,12 @@ fun HomeScreen(deck: FloatDeckApp, onOpenSettings: () -> Unit, onOpenEngine: () 
         permissions = DevicePermissions.read(context)
     }
 
-    val engine = resolveEngine(settings.engine, shizukuState == ShizukuState.READY, permissions.systemFreeform)
+    val engine = resolveEngine(
+        choice = settings.engine,
+        shizukuReady = shizukuState == ShizukuState.READY,
+        systemSupported = permissions.systemFreeform,
+        bubblesReady = permissions.bubbles == BubbleState.READY,
+    )
     val bubbleOn = settings.bubbleEnabled && permissions.overlay
     val filtered = remember(apps, query) { apps?.matching(query) }
     val pinned = remember(apps, settings.pinned) {
@@ -132,12 +143,23 @@ fun HomeScreen(deck: FloatDeckApp, onOpenSettings: () -> Unit, onOpenEngine: () 
         }
     }
 
-    val insets = WindowInsets.safeDrawing.asPaddingValues()
+    fun openWeb(url: String) {
+        focus.clearFocus()
+        if (!permissions.overlay) {
+            context.openOverlaySettings()
+            return
+        }
+        FloatingService.openWeb(context, url)
+    }
+
+    val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 78.dp),
             modifier = Modifier
                 .fillMaxSize()
+                // Shrinks above the keyboard, which scrolls the field being typed in into view.
+                .imePadding()
                 .testTag("home"),
             contentPadding = PaddingValues(
                 start = 16.dp,
@@ -193,6 +215,23 @@ fun HomeScreen(deck: FloatDeckApp, onOpenSettings: () -> Unit, onOpenEngine: () 
                         )
                     }
                     if (engine != null) EngineRow(engine, onOpenEngine)
+                }
+            }
+
+            fullWidth("web") {
+                Column {
+                    SectionTitle(stringResource(R.string.web_title))
+                    DeckCard(modifier = Modifier.padding(top = 4.dp)) {
+                        Text(
+                            stringResource(R.string.web_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DeckColors.Muted,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        WebShortcutRow(::openWeb, tagPrefix = "web")
+                        Spacer(Modifier.height(8.dp))
+                        AddressField(::openWeb)
+                    }
                 }
             }
 
@@ -362,6 +401,7 @@ private fun EngineRow(engine: Engine, onClick: () -> Unit) {
     val name = when (engine) {
         Engine.SHIZUKU -> stringResource(R.string.engine_name_shizuku)
         Engine.SYSTEM -> stringResource(R.string.engine_name_system)
+        Engine.BUBBLES -> stringResource(R.string.engine_name_bubbles)
     }
     DeckCard(
         modifier = Modifier
@@ -370,7 +410,12 @@ private fun EngineRow(engine: Engine, onClick: () -> Unit) {
         onClick = onClick,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconBadge(if (engine == Engine.SHIZUKU) R.drawable.ic_bolt else R.drawable.ic_layers, tint = DeckColors.Accent)
+            val icon = when (engine) {
+                Engine.SHIZUKU -> R.drawable.ic_bolt
+                Engine.SYSTEM -> R.drawable.ic_layers
+                Engine.BUBBLES -> R.drawable.ic_bubble
+            }
+            IconBadge(icon, tint = DeckColors.Accent)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.engine_ready), style = MaterialTheme.typography.bodySmall, color = DeckColors.Muted)

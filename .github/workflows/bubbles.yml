@@ -1,0 +1,129 @@
+name: Bubble test
+
+# The Android bubbles engine relies on behaviour that differs between Android versions,
+# so it is exercised on several of them. No Shizuku and no root on these emulators.
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "*.gradle.kts"
+      - ".github/e2e/**"
+      - ".github/workflows/bubbles.yml"
+  pull_request:
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "*.gradle.kts"
+      - ".github/e2e/**"
+      - ".github/workflows/bubbles.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bubbles-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apks:
+    name: Build APKs
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Build the release APK
+        run: |
+          ./gradlew assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk app.apk
+
+      - name: Build a test app that Android may not resize
+        run: |
+          cat > AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.example.fixedsize">
+              <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="30" />
+              <application android:label="Fixed Size" android:hasCode="false">
+                  <activity android:name="android.app.Activity" android:exported="true" android:resizeableActivity="false">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          platform=$(ls -d "$ANDROID_HOME"/platforms/android-* | sort -V | tail -1)
+          "$tools/aapt2" link -o unaligned.apk -I "$platform/android.jar" --manifest AndroidManifest.xml
+          "$tools/zipalign" -f 4 unaligned.apk aligned.apk
+          keytool -genkeypair -keystore test.jks -storepass android -keypass android -alias test \
+            -keyalg RSA -validity 30 -dname CN=test
+          "$tools/apksigner" sign --ks test.jks --ks-pass pass:android --out fixed.apk aligned.apk
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bubble-test-apks
+          path: |
+            app.apk
+            fixed.apk
+          retention-days: 3
+
+  bubbles:
+    name: Android API ${{ matrix.api }}
+    needs: apks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ["30", "33", "34", "35", "36"]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: bubble-test-apks
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          disable-animations: true
+          script: python3 .github/e2e/bubble_test.py
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: bubbles-api-${{ matrix.api }}
+          path: e2e-out/
+
+      - name: Publish a compact report
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          API: ${{ matrix.api }}
+        run: |
+          [ -d e2e-out ] || exit 0
+          python3 -m pip install -q pillow
+          python3 .github/e2e/report.py

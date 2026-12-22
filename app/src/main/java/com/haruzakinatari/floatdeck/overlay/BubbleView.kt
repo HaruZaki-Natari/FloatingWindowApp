@@ -9,7 +9,9 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
 import android.view.View
+import androidx.compose.ui.graphics.toArgb
 import com.haruzakinatari.floatdeck.R
+import com.haruzakinatari.floatdeck.ui.theme.DeckColors
 
 /**
  * A round floating chip: either the brand bubble (gradient + logo) or a minimized app (its icon
@@ -31,7 +33,7 @@ internal class BubbleView(context: Context, private val appIcon: Bitmap? = null)
     val viewSize: Int get() = diameter + shadowInset * 2
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val plate = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF171A26.toInt() }
+    private val plate = Paint(Paint.ANTI_ALIAS_FLAG)
     private val highlight = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = context.dpF(1f)
@@ -48,13 +50,21 @@ internal class BubbleView(context: Context, private val appIcon: Bitmap? = null)
     private fun updateShader() {
         val start = shadowInset.toFloat()
         val end = (shadowInset + diameter).toFloat()
+        val palette = DeckColors.palette
         fill.shader = LinearGradient(
             start, start, end, end,
-            intArrayOf(0xFF9B6CFF.toInt(), 0xFF5B7CFA.toInt(), 0xFF22C7E8.toInt()),
+            palette.brand.map { it.toArgb() }.toIntArray(),
             null,
             Shader.TileMode.CLAMP,
         )
+        plate.color = palette.surface.toArgb()
         fill.setShadowLayer(context.dpF(6f), 0f, context.dpF(2.5f), 0x66000000)
+    }
+
+    /** Picks up a changed theme. */
+    fun restyle() {
+        updateShader()
+        invalidate()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

@@ -1,9 +1,15 @@
 package com.haruzakinatari.floatdeck.ui.theme
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -15,19 +21,33 @@ import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import com.haruzakinatari.floatdeck.R
 
+/**
+ * The current theme's colours. Compose screens redraw when the theme changes; the windows drawn
+ * over other apps are restyled by the service.
+ */
 object DeckColors {
-    val Background = Color(0xFF0B0D13)
-    val Surface = Color(0xFF141722)
-    val SurfaceHigh = Color(0xFF1C2030)
-    val Outline = Color(0x1AFFFFFF)
-    val Primary = Color(0xFF8B7CFF)
-    val Accent = Color(0xFF4FD8EB)
-    val Success = Color(0xFF5EE6A8)
-    val Warning = Color(0xFFFFC46B)
-    val OnSurface = Color(0xFFF1F2F8)
-    val Muted = Color(0xFF9DA3B8)
+    var theme by mutableStateOf(DeckThemeId.NEBULA)
+        private set
+    var palette by mutableStateOf(DeckThemeId.NEBULA.palette)
+        private set
 
-    val BrandStops = listOf(Color(0xFF8B5CF6), Color(0xFF5B7CFA), Color(0xFF22C7E8))
+    fun select(id: DeckThemeId) {
+        if (id == theme) return
+        theme = id
+        palette = id.palette
+    }
+
+    val Background get() = palette.background
+    val Surface get() = palette.surface
+    val SurfaceHigh get() = palette.surfaceHigh
+    val Outline get() = palette.outline
+    val Primary get() = palette.primary
+    val Accent get() = palette.accent
+    val Success get() = palette.success
+    val Warning get() = palette.warning
+    val OnSurface get() = palette.onSurface
+    val Muted get() = palette.muted
+    val BrandStops get() = palette.brand
 
     fun brandBrush(start: Offset = Offset.Zero, end: Offset = Offset.Infinite) =
         Brush.linearGradient(BrandStops, start = start, end = end)
@@ -71,24 +91,27 @@ private val DeckTypography = Typography().let { base ->
     )
 }
 
-private val DeckColorScheme = darkColorScheme(
-    primary = DeckColors.Primary,
-    onPrimary = Color.White,
-    secondary = DeckColors.Accent,
-    background = DeckColors.Background,
-    onBackground = DeckColors.OnSurface,
-    surface = DeckColors.Surface,
-    onSurface = DeckColors.OnSurface,
-    surfaceVariant = DeckColors.SurfaceHigh,
-    onSurfaceVariant = DeckColors.Muted,
-    surfaceContainer = DeckColors.SurfaceHigh,
-    surfaceContainerHigh = DeckColors.SurfaceHigh,
-    surfaceContainerHighest = DeckColors.SurfaceHigh,
-    outline = Color(0xFF3A4054),
-    outlineVariant = Color(0xFF2A2F3F),
-)
+private fun colorScheme(palette: DeckPalette): ColorScheme =
+    (if (palette.isLight) lightColorScheme() else darkColorScheme()).copy(
+        primary = palette.primary,
+        onPrimary = Color.White,
+        secondary = palette.accent,
+        background = palette.background,
+        onBackground = palette.onSurface,
+        surface = palette.surface,
+        onSurface = palette.onSurface,
+        surfaceVariant = palette.surfaceHigh,
+        onSurfaceVariant = palette.muted,
+        surfaceContainer = palette.surfaceHigh,
+        surfaceContainerHigh = palette.surfaceHigh,
+        surfaceContainerHighest = palette.surfaceHigh,
+        outline = palette.muted.copy(alpha = 0.55f),
+        outlineVariant = palette.outline,
+    )
 
 @Composable
 fun FloatDeckTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = DeckColorScheme, typography = DeckTypography, content = content)
+    val palette = DeckColors.palette
+    val scheme = remember(palette) { colorScheme(palette) }
+    MaterialTheme(colorScheme = scheme, typography = DeckTypography, content = content)
 }

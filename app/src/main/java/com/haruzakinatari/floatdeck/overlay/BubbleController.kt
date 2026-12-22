@@ -107,6 +107,8 @@ internal class BubbleController(
         windowManager.addView(view, params)
     }
 
+    fun restyle() = view.restyle()
+
     fun applySettings() {
         applySize()
         if (attached) {

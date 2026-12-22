@@ -1,6 +1,10 @@
 package com.haruzakinatari.floatdeck.ui
 
+import android.Manifest
+import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -44,6 +48,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.haruzakinatari.floatdeck.FloatDeckApp
 import com.haruzakinatari.floatdeck.R
 import com.haruzakinatari.floatdeck.data.EngineChoice
+import com.haruzakinatari.floatdeck.engine.BubbleState
 import com.haruzakinatari.floatdeck.engine.ShizukuState
 import com.haruzakinatari.floatdeck.ui.components.DeckCard
 import com.haruzakinatari.floatdeck.ui.components.GradientButton
@@ -72,6 +77,20 @@ fun EngineScreen(deck: FloatDeckApp, onBack: () -> Unit) {
         onPauseOrDispose { }
     }
 
+    val notificationRequest = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        permissions = DevicePermissions.read(context)
+        // Once refused for good Android stops asking, and only its settings screen can change it.
+        if (!granted) context.openNotificationSettings()
+    }
+
+    fun allowNotifications() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !permissions.notifications) {
+            notificationRequest.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            context.openNotificationSettings()
+        }
+    }
+
     fun enableFreeform() {
         scope.launch {
             val error = try {
@@ -97,7 +116,18 @@ fun EngineScreen(deck: FloatDeckApp, onBack: () -> Unit) {
     ) {
         ScreenHeader(stringResource(R.string.sheet_title), onBack)
 
-        DeckCard(highlight = shizuku != ShizukuState.READY) {
+        val bubbles = permissions.bubbles
+        val anyReady = shizuku == ShizukuState.READY || bubbles == BubbleState.READY || permissions.systemFreeform
+        BubblesCard(
+            state = bubbles,
+            highlight = !anyReady && bubbles != BubbleState.UNSUPPORTED,
+            onAllowNotifications = ::allowNotifications,
+            onBubbleSettings = { context.openBubbleSettings() },
+        )
+
+        Spacer(Modifier.height(12.dp))
+
+        DeckCard(highlight = !anyReady && bubbles == BubbleState.UNSUPPORTED) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconBadge(R.drawable.ic_bolt)
                 Spacer(Modifier.width(12.dp))
@@ -195,6 +225,7 @@ fun EngineScreen(deck: FloatDeckApp, onBack: () -> Unit) {
         DeckCard {
             listOf(
                 Triple(EngineChoice.AUTO, R.string.engine_auto, R.string.engine_auto_desc),
+                Triple(EngineChoice.BUBBLES, R.string.engine_name_bubbles, R.string.engine_bubbles_desc),
                 Triple(EngineChoice.SHIZUKU, R.string.engine_name_shizuku, R.string.engine_shizuku_desc),
                 Triple(EngineChoice.SYSTEM, R.string.engine_name_system, R.string.engine_system_desc),
             ).forEach { (choice, title, description) ->
@@ -208,6 +239,69 @@ fun EngineScreen(deck: FloatDeckApp, onBack: () -> Unit) {
             }
         }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun BubblesCard(
+    state: BubbleState,
+    highlight: Boolean,
+    onAllowNotifications: () -> Unit,
+    onBubbleSettings: () -> Unit,
+) {
+    DeckCard(highlight = highlight) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconBadge(R.drawable.ic_bubble)
+            Spacer(Modifier.width(12.dp))
+            Text(
+                stringResource(R.string.engine_name_bubbles),
+                style = MaterialTheme.typography.titleMedium,
+                color = DeckColors.OnSurface,
+                modifier = Modifier.weight(1f),
+            )
+            Badge(stringResource(R.string.sheet_bubbles_badge))
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(stringResource(R.string.sheet_bubbles_desc), style = MaterialTheme.typography.bodyMedium, color = DeckColors.Muted)
+        Spacer(Modifier.height(14.dp))
+        if (state == BubbleState.UNSUPPORTED) {
+            Text(
+                stringResource(R.string.bubbles_unsupported),
+                style = MaterialTheme.typography.bodyMedium,
+                color = DeckColors.Warning,
+            )
+            return@DeckCard
+        }
+        Step(1, stringResource(R.string.bubbles_step_notifications), done = state != BubbleState.NEEDS_NOTIFICATIONS)
+        Step(2, stringResource(R.string.bubbles_step_allow), done = state == BubbleState.READY)
+        Spacer(Modifier.height(12.dp))
+        Column(Modifier.animateContentSize()) {
+            when (state) {
+                BubbleState.NEEDS_NOTIFICATIONS -> GradientButton(
+                    stringResource(R.string.action_allow_notifications),
+                    onAllowNotifications,
+                    Modifier.testTag("bubble-notifications"),
+                )
+
+                BubbleState.NEEDS_BUBBLES -> GradientButton(
+                    stringResource(R.string.action_bubble_settings),
+                    onBubbleSettings,
+                    Modifier.testTag("bubble-settings"),
+                )
+
+                else -> Row(Modifier.testTag("bubbles-ready"), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(painterResource(R.drawable.ic_check), null, tint = DeckColors.Success)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        stringResource(R.string.engine_status_ready),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = DeckColors.Success,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(stringResource(R.string.sheet_bubbles_note), style = MaterialTheme.typography.bodySmall, color = DeckColors.Muted)
     }
 }
 

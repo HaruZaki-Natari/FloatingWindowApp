@@ -6,9 +6,6 @@ import android.os.Build
 import android.view.KeyEvent
 import android.view.WindowManager
 import android.widget.FrameLayout
-import android.window.OnBackInvokedCallback
-import android.window.OnBackInvokedDispatcher
-import androidx.annotation.RequiresApi
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -46,6 +43,7 @@ internal class PanelController(
                     dismissing = dismissing,
                     onDismiss = ::dismiss,
                     onLaunch = ::launch,
+                    onOpenWeb = ::openWeb,
                     onOpenDeck = ::openDeck,
                 )
             }
@@ -89,6 +87,11 @@ internal class PanelController(
         Launcher.openFloating(context, app)
     }
 
+    private fun openWeb(url: String) {
+        dismiss()
+        FloatingService.openWeb(context, url)
+    }
+
     private fun openDeck() {
         dismiss()
         context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -128,19 +131,5 @@ private class PanelRootView(context: Context, private val onBack: () -> Unit) : 
             return true
         }
         return super.dispatchKeyEvent(event)
-    }
-}
-
-@RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private object BackRegistration {
-    fun register(view: FrameLayout, onBack: () -> Unit): Any {
-        val callback = OnBackInvokedCallback { onBack() }
-        view.findOnBackInvokedDispatcher()
-            ?.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback)
-        return callback
-    }
-
-    fun unregister(view: FrameLayout, callback: Any) {
-        view.findOnBackInvokedDispatcher()?.unregisterOnBackInvokedCallback(callback as OnBackInvokedCallback)
     }
 }
