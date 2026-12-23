@@ -27,6 +27,11 @@ data class DeckSettings(
     val bubbleEnabled: Boolean = false,
     val pinned: List<String> = emptyList(),
     val theme: DeckThemeId = DeckThemeId.NEBULA,
+    val celestialBackground: Boolean = true,
+    val reducedMotion: Boolean = false,
+    val rememberWebBounds: Boolean = true,
+    val searchProvider: SearchProvider = SearchProvider.GOOGLE,
+    val recordBrowserHistory: Boolean = true,
 )
 
 /** Where the bubble was left: which edge, and how far down the screen (0..1). */
@@ -94,6 +99,11 @@ class SettingsStore(context: Context) {
             bubbleEnabled = prefs.getBoolean("bubble_enabled", defaults.bubbleEnabled),
             pinned = prefs.getString("pinned", "").orEmpty().split('\n').filter { it.isNotBlank() },
             theme = prefs.enum("theme", defaults.theme),
+            celestialBackground = prefs.getBoolean("celestial_background", defaults.celestialBackground),
+            reducedMotion = prefs.getBoolean("reduced_motion", defaults.reducedMotion),
+            rememberWebBounds = prefs.getBoolean("remember_web_bounds", defaults.rememberWebBounds),
+            searchProvider = prefs.enum("search_provider", defaults.searchProvider),
+            recordBrowserHistory = prefs.getBoolean("record_browser_history", defaults.recordBrowserHistory),
         )
     }
 
@@ -107,6 +117,11 @@ class SettingsStore(context: Context) {
         putBoolean("bubble_enabled", s.bubbleEnabled)
         putString("pinned", s.pinned.joinToString("\n"))
         putString("theme", s.theme.name)
+        putBoolean("celestial_background", s.celestialBackground)
+        putBoolean("reduced_motion", s.reducedMotion)
+        putBoolean("remember_web_bounds", s.rememberWebBounds)
+        putString("search_provider", s.searchProvider.name)
+        putBoolean("record_browser_history", s.recordBrowserHistory)
     }
 
     private inline fun <reified T : Enum<T>> SharedPreferences.enum(key: String, fallback: T): T =

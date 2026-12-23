@@ -20,6 +20,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.compose.ui.graphics.toArgb
+import com.haruzakinatari.floatdeck.floatDeck
 import com.haruzakinatari.floatdeck.R
 import com.haruzakinatari.floatdeck.engine.Bounds
 import com.haruzakinatari.floatdeck.engine.WindowGeometry
@@ -52,6 +53,8 @@ internal abstract class OverlayFrame(
         /** The user dragged or resized the window to [bounds]. */
         fun onBoundsChosen(window: OverlayFrame, bounds: Bounds)
     }
+
+    private fun motionDuration(normal: Long): Long = if (context.floatDeck.settings.current.reducedMotion) 0L else normal
 
     protected val shadow = context.dp(10)
     protected val titleHeight = context.dp(44)
@@ -138,7 +141,7 @@ internal abstract class OverlayFrame(
         windowManager.addView(root, params)
         onShown()
         card.animate().alpha(1f).scaleX(1f).scaleY(1f)
-            .setDuration(130).setInterpolator(DecelerateInterpolator(1.8f)).start()
+            .setDuration(motionDuration(130)).setInterpolator(DecelerateInterpolator(1.8f)).start()
     }
 
     // region layout
@@ -345,7 +348,8 @@ internal abstract class OverlayFrame(
         endKeyboardFit()
         keyboardTop = 0
         minimized = true
-        card.animate().alpha(0f).scaleX(0.6f).scaleY(0.6f).setDuration(180)
+        card.animate().cancel()
+        card.animate().alpha(0f).scaleX(0.6f).scaleY(0.6f).setDuration(motionDuration(180))
             .withEndAction {
                 if (!minimized || closed) return@withEndAction
                 params.alpha = 0f
@@ -359,12 +363,13 @@ internal abstract class OverlayFrame(
     fun restore() {
         if (!minimized || closed) return
         minimized = false
+        card.animate().cancel()
         removeChip()
         params.alpha = 1f
         params.flags = params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
         update()
         card.animate().alpha(1f).scaleX(1f).scaleY(1f)
-            .setDuration(200).setInterpolator(DecelerateInterpolator(1.8f)).start()
+            .setDuration(motionDuration(200)).setInterpolator(DecelerateInterpolator(1.8f)).start()
         bringToFront()
     }
 
@@ -486,7 +491,7 @@ internal abstract class OverlayFrame(
         view.scaleX = 0.3f
         view.scaleY = 0.3f
         windowManager.addView(view, viewParams)
-        view.animate().scaleX(1f).scaleY(1f).setDuration(200).start()
+        view.animate().scaleX(1f).scaleY(1f).setDuration(motionDuration(200)).start()
     }
 
     private fun positionChip(viewParams: WindowManager.LayoutParams) {
@@ -520,7 +525,7 @@ internal abstract class OverlayFrame(
         if (minimized || !root.isAttachedToWindow) {
             finish.run()
         } else {
-            card.animate().alpha(0f).scaleX(0.9f).scaleY(0.9f).setDuration(140).withEndAction(finish).start()
+            card.animate().alpha(0f).scaleX(0.9f).scaleY(0.9f).setDuration(motionDuration(140)).withEndAction(finish).start()
         }
     }
 

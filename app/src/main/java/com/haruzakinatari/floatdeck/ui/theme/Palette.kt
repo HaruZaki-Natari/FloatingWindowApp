@@ -33,6 +33,9 @@ enum class DeckThemeId(@param:StringRes val label: Int) {
     SAKURA(R.string.theme_sakura),
     MIDNIGHT(R.string.theme_midnight),
     DAYLIGHT(R.string.theme_daylight),
+    GALAXY(R.string.theme_galaxy),
+    MOONLIGHT(R.string.theme_moonlight),
+    AURORA(R.string.theme_aurora),
     ;
 
     val palette: DeckPalette
@@ -73,6 +76,21 @@ enum class DeckThemeId(@param:StringRes val label: Int) {
                 brand = listOf(0xFF27272A, 0xFF3F3F46, 0xFF64646E),
             )
 
+            GALAXY -> dark(
+                background = 0xFF09051B, surface = 0xFF17102C, surfaceHigh = 0xFF251A40, titleBar = 0xFF1E1536,
+                primary = 0xFFB399FF, accent = 0xFF70DAFF, onSurface = 0xFFF6F0FF, muted = 0xFFB7A9CB,
+                brand = listOf(0xFF713DE0, 0xFFB547B3, 0xFF428EEA),
+            )
+            MOONLIGHT -> dark(
+                background = 0xFF080F1C, surface = 0xFF141E30, surfaceHigh = 0xFF202D43, titleBar = 0xFF19263A,
+                primary = 0xFFA6BFFA, accent = 0xFFE3D8AE, onSurface = 0xFFF2F5FF, muted = 0xFFA6B5CA,
+                brand = listOf(0xFF4D609B, 0xFF718BC0, 0xFFB6C5DD),
+            )
+            AURORA -> dark(
+                background = 0xFF061415, surface = 0xFF102526, surfaceHigh = 0xFF1A3738, titleBar = 0xFF142E30,
+                primary = 0xFF73E2C1, accent = 0xFFA6ACFF, onSurface = 0xFFE8FFF7, muted = 0xFF9ABEB4,
+                brand = listOf(0xFF087F8C, 0xFF32AB83, 0xFF6D63C8),
+            )
             DAYLIGHT -> DeckPalette(
                 isLight = true,
                 background = Color(0xFFF3F4F9),

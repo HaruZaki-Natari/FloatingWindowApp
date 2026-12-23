@@ -38,12 +38,15 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.ScrollView
 import android.widget.Toast
 import androidx.annotation.RequiresApi
 import androidx.compose.ui.graphics.toArgb
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.haruzakinatari.floatdeck.R
+import com.haruzakinatari.floatdeck.floatDeck
+import com.haruzakinatari.floatdeck.data.BrowserStore
 import com.haruzakinatari.floatdeck.data.WebAddress
 import com.haruzakinatari.floatdeck.data.WebShortcut
 import com.haruzakinatari.floatdeck.engine.Bounds
@@ -84,6 +87,10 @@ internal class WebWindow(
     private lateinit var reload: ImageView
     private var loading = false
     private var lastUrl = startUrl
+    private val library = BrowserStore(context)
+    private var browserPanel: View? = null
+    private var crashNotice: View? = null
+    private var rendererRestarts = 0
 
     private var fullscreen: View? = null
     private var fullscreenCallback: WebChromeClient.CustomViewCallback? = null
@@ -139,7 +146,11 @@ internal class WebWindow(
 
     fun load(url: String) {
         lastUrl = url
-        web?.loadUrl(url)
+        rendererRestarts = 0
+        crashNotice?.let(pages::removeView)
+        crashNotice = null
+        val page = web
+        if (page != null) page.loadUrl(url) else addPage()
     }
 
     // region layout
@@ -193,6 +204,7 @@ internal class WebWindow(
             if (loading) web?.stopLoading() else web?.reload()
         }
         toolbar.addView(reload)
+        toolbar.addView(button(R.drawable.ic_more, R.string.browser_menu, 32) { showBrowserMenu() })
         return toolbar
     }
 
@@ -329,6 +341,7 @@ internal class WebWindow(
         val page = web
         when {
             question != null -> reply(false)
+            browserPanel != null -> closeBrowserPanel()
             fullscreen != null -> leaveFullscreen()
             page != null && page.canGoBack() -> page.goBack()
             else -> setFocusable(false)
@@ -337,6 +350,7 @@ internal class WebWindow(
 
     override fun release() {
         reply(false)
+        closeBrowserPanel()
         fullscreen?.let(pages::removeView)
         fullscreen = null
         fullscreenCallback = null
@@ -379,11 +393,117 @@ internal class WebWindow(
     }
 
     private fun navigate() {
-        val url = WebAddress.fromInput(address.text.toString()) ?: return
+        val url = WebAddress.fromInput(address.text.toString(), context.floatDeck.settings.current.searchProvider) ?: return
         hideKeyboard()
         address.clearFocus()
         web?.requestFocus()
         load(url)
+    }
+
+    /** A compact library inside the overlay, so it works without opening an Activity. */
+    private fun showBrowserMenu() {
+        closeBrowserPanel()
+        hideKeyboard()
+        address.clearFocus()
+        val palette = DeckColors.palette
+        val scrim = FrameLayout(context).apply {
+            setBackgroundColor(0xAA000000.toInt())
+            isClickable = true
+            setOnClickListener { closeBrowserPanel() }
+        }
+        val scroll = ScrollView(context).apply {
+            background = roundRect(palette.surface.toArgb(), context.dpF(18f))
+            isFillViewport = false
+            isClickable = true
+        }
+        val content = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(context.dp(16), context.dp(12), context.dp(16), context.dp(16))
+        }
+        fun heading(text: String) {
+            content.addView(TextView(context).apply {
+                this.text = text
+                setTextColor(palette.onSurface.toArgb())
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                useDeckFont(700)
+                setPadding(0, context.dp(12), 0, context.dp(6))
+            })
+        }
+        fun action(text: String, onClick: () -> Unit): TextView = TextView(context).apply {
+            this.text = text
+            setTextColor(palette.primary.toArgb())
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            useDeckFont(700)
+            setPadding(context.dp(10), context.dp(10), context.dp(10), context.dp(10))
+            background = roundRect(palette.surfaceHigh.toArgb(), context.dpF(12f))
+            setOnClickListener { onClick() }
+        }
+        fun row(page: BrowserStore.Page, removable: Boolean) {
+            val line = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
+            val label = TextView(context).apply {
+                text = page.title.ifBlank { page.url }
+                setTextColor(palette.onSurface.toArgb())
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(context.dp(4), context.dp(9), context.dp(4), context.dp(9))
+                contentDescription = "${page.title} ${page.url}"
+                setOnClickListener { closeBrowserPanel(); load(page.url) }
+            }
+            line.addView(label, LinearLayout.LayoutParams(0, WRAP, 1f))
+            if (removable) line.addView(button(R.drawable.ic_close, R.string.browser_remove_bookmark, 32) {
+                library.toggleBookmark(page.url, page.title)
+                showBrowserMenu()
+            })
+            content.addView(line)
+        }
+        heading(context.getString(R.string.browser_library))
+        val currentUrl = web?.url ?: lastUrl
+        val saved = library.isBookmarked(currentUrl)
+        content.addView(action(context.getString(if (saved) R.string.browser_remove_current else R.string.browser_save_page)) {
+            library.toggleBookmark(currentUrl, web?.title ?: currentUrl)
+            showBrowserMenu()
+        })
+        content.addView(action(context.getString(R.string.browser_share)) {
+            closeBrowserPanel()
+            sharePage(currentUrl)
+        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(6) })
+        heading(context.getString(R.string.browser_bookmarks))
+        val bookmarks = library.bookmarks()
+        if (bookmarks.isEmpty()) heading(context.getString(R.string.browser_no_bookmarks))
+        else bookmarks.forEach { row(it, true) }
+        heading(context.getString(R.string.browser_history))
+        val history = library.history()
+        if (history.isEmpty()) heading(context.getString(R.string.browser_no_history))
+        else {
+            content.addView(action(context.getString(R.string.browser_clear_history)) {
+                closeBrowserPanel()
+                ask(context.getString(R.string.browser_clear_history_confirm), cancelable = true) { yes ->
+                    if (yes) library.clearHistory()
+                }
+            })
+            history.forEach { row(it, false) }
+        }
+        scroll.addView(content)
+        scrim.addView(scroll, FrameLayout.LayoutParams(MATCH, MATCH).apply {
+            setMargins(context.dp(12), context.dp(12), context.dp(12), context.dp(12))
+        })
+        pages.addView(scrim, FrameLayout.LayoutParams(MATCH, MATCH))
+        browserPanel = scrim
+    }
+
+    private fun closeBrowserPanel() {
+        browserPanel?.let(pages::removeView)
+        browserPanel = null
+    }
+
+    private fun sharePage(url: String) {
+        if (!url.startsWith("https://") && !url.startsWith("http://")) return
+        runCatching {
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url)
+            context.startActivity(Intent.createChooser(send, context.getString(R.string.browser_share))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { Toast.makeText(context, R.string.browser_share_failed, Toast.LENGTH_SHORT).show() }
     }
 
     private fun openOutside(url: String) {
@@ -425,6 +545,9 @@ internal class WebWindow(
         }
 
         override fun onPageFinished(view: WebView, url: String) {
+            if (view === web && url == view.url && context.floatDeck.settings.current.recordBrowserHistory) {
+                library.addHistory(url, view.title ?: url)
+            }
             loading = false
             reload.setImageResource(R.drawable.ic_reload)
             if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
@@ -443,7 +566,22 @@ internal class WebWindow(
                 pages.removeView(view)
                 view.destroy()
                 web = null
-                if (!closed) addPage()
+                if (!closed && rendererRestarts++ == 0) {
+                    addPage()
+                } else if (!closed) {
+                    loading = false
+                    reload.setImageResource(R.drawable.ic_reload)
+                    progress.visibility = View.INVISIBLE
+                    val notice = TextView(context).apply {
+                        setText(R.string.browser_page_crashed)
+                        setTextColor(DeckColors.OnSurface.toArgb())
+                        gravity = Gravity.CENTER
+                        setPadding(context.dp(20), context.dp(20), context.dp(20), context.dp(20))
+                        setOnClickListener { load(lastUrl) }
+                    }
+                    crashNotice = notice
+                    pages.addView(notice, FrameLayout.LayoutParams(MATCH, MATCH))
+                }
             }
             return true
         }

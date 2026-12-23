@@ -98,7 +98,7 @@ class FloatingService : Service() {
         }
 
         override fun onBoundsChosen(window: OverlayFrame, bounds: Bounds) {
-            if (window is WebWindow) floatDeck.settings.webBounds = bounds
+            if (window is WebWindow && floatDeck.settings.current.rememberWebBounds) floatDeck.settings.webBounds = bounds
         }
     }
 
@@ -207,7 +207,7 @@ class FloatingService : Service() {
         val screen = windowManager.screenInfo(overlayContext)
         val step = overlayContext.dp(26)
         val index = windows.size
-        val remembered = floatDeck.settings.webBounds
+        val remembered = if (floatDeck.settings.current.rememberWebBounds) floatDeck.settings.webBounds else null
             ?: return WindowGeometry.defaultBounds(
                 screenWidth = screen.width,
                 screenHeight = screen.height,

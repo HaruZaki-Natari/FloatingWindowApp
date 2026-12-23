@@ -10,9 +10,11 @@ top of the screen, from a bubble that is always within reach.
 
 - **Web windows:** YouTube, Google, Facebook, Translate or any address in a window you drag anywhere
   and resize from the corner, over any app. They need no setup beyond *Display over other apps*.
+- **FloatDeck Browser:** save pages, revisit or clear recent history, share links, and choose Google, DuckDuckGo or Brave for searches. The browser uses Android System WebView.
 - **App windows:** your installed apps in floating windows, with one of the engines below.
 - A floating bubble with a quick launch panel: web shortcuts, search, pinned apps.
-- Seven themes: Nebula, Ocean, Sunset, Forest, Sakura, Midnight and Daylight.
+- Ten themes, including Galaxy, Moonlight and Aurora, with an optional celestial background.
+- Reduce motion and choose whether web windows remember their size and position.
 - A Quick Settings tile, and an option to bring the bubble back after a reboot.
 
 ## Set up
@@ -31,6 +33,7 @@ top of the screen, from a bubble that is always within reach.
 
 ## Limitations
 
+- Minimized FloatDeck windows remain open while its foreground service is running. Android and other apps control background execution and may pause or stop content; windows are not restored after a force stop or process death.
 - **Web windows show websites, not installed apps.** Google may refuse to sign you in inside them.
   Uploading files, the camera, the microphone and location are not available there.
 - **Android bubbles** can't be moved or resized by FloatDeck, and some apps open full screen instead.
@@ -44,10 +47,21 @@ top of the screen, from a bubble that is always within reach.
 ## Privacy
 
 The internet permission is there for web windows only; FloatDeck itself sends nothing anywhere. The
-pages you open behave as in a browser, and their cookies stay in the app. With the Shizuku engine it
+pages you open behave as in a browser, and their cookies stay in the app. Saved pages and up to 100 recent URLs are stored locally and excluded from backup. History recording can be disabled in Settings; turning it off does not delete existing entries. Clearing history does not clear cookies, website data or saved pages. Searches are sent to the selected search provider. With the Shizuku engine it
 runs a small helper with ADB (shell) rights, which creates each window's virtual display, starts
 apps on it, forwards your touches, reads window and task state, and moves or closes tasks. The code
 is in [`shell/`](app/src/main/java/com/haruzakinatari/floatdeck/shell).
+
+## Backup and restore
+
+Settings are eligible for Android Auto Backup when device backup is enabled; availability and restore
+are controlled by Android and the device's backup provider, and are not guaranteed. Before uninstalling,
+use **Settings → Backup and restore → Export backup** and save the JSON file somewhere outside the app,
+such as a cloud drive. After reinstalling, use **Restore backup** and select that file. Restore replaces
+settings and saved browser pages. The file is **not encrypted** and can contain private URLs; keep it
+private. Browser history, cookies, sign-ins, open windows, overlay permissions and Shizuku authorization
+are not included. These need to be set up or signed in again. Live bubble state and screen-specific
+window positions are intentionally not restored. Keep the file until you have checked the restore.
 
 ## Build
 
@@ -85,7 +99,9 @@ FloatDeck เปิดเว็บและแอปในหน้าต่า�
    - **Android bubbles:** ใช้บับเบิลของ Android (Android 11 ขึ้นไป) ไม่ต้องลงแอปเสริม แต่ Android เป็นคนกำหนดขนาดและตำแหน่ง
    - **System pop-up view:** หน้าต่าง freeform ของเครื่อง บางรุ่นต้องเปิด *Freeform windows* ใน Developer options แล้วรีบูต
 
-**ธีม:** มี 7 แบบ เลือกได้ในหน้าตั้งค่า
+**ธีม:** มี 10 แบบ รวม Galaxy, Moonlight และ Aurora พร้อมตัวเลือกพื้นหลังดวงดาว ลดภาพเคลื่อนไหว และจำขนาดหน้าต่างเว็บ
+
+หน้าต่างที่ย่อไว้ยังเปิดอยู่ระหว่างที่ foreground service ทำงาน แต่ Android หรือแอปอื่นอาจพักหรือหยุดการทำงานเบื้องหลัง และหน้าต่างจะไม่กลับมาเองหลังบังคับหยุดหรือโปรเซสถูกปิด
 
 **ข้อจำกัด**
 
@@ -95,3 +111,5 @@ FloatDeck เปิดเว็บและแอปในหน้าต่า�
 - แอปธนาคารและแอปวิดีโอบางตัวอาจขึ้นจอดำในหน้าต่างแอป
 - มือถือแต่ละยี่ห้อจัดการหน้าต่างไม่เหมือนกัน ผลบนเครื่องจริงอาจต่างจากตอนทดสอบบน emulator
 - กุญแจที่ใช้เซ็นแอปเปิดเผยอยู่ใน repo ให้ติดตั้ง FloatDeck จากหน้า Releases ของ repo นี้เท่านั้น
+
+**สำรองและกู้คืน:** ก่อนลบแอป ไปที่ Settings → Backup and restore → Export backup แล้วเก็บไฟล์ไว้นอกแอป เช่น บนคลาวด์ หลังติดตั้งใหม่เลือก Restore backup ไฟล์มีการตั้งค่าและเว็บที่บันทึก แต่ไม่มีประวัติ คุกกี้ การเข้าสู่ระบบ สิทธิ์ หรือหน้าต่างที่เปิดอยู่ ไฟล์ไม่ได้เข้ารหัสจึงควรเก็บเป็นส่วนตัว Android อาจสำรองการตั้งค่าให้อัตโนมัติเมื่อเปิดการสำรองข้อมูล แต่ไม่รับประกันการกู้คืน

@@ -100,6 +100,38 @@
     <string name="about_source">Source code and releases</string>
     <string name="about_licenses">Plus Jakarta Sans (OFL) · Shizuku API (Apache 2.0) · AndroidX (Apache 2.0)</string>
 
+    <!-- Backup -->
+    <string name="backup_title">Backup and restore</string>
+    <string name="backup_description">Export settings and saved pages to a file before uninstalling. Choose a safe location outside the app, such as cloud storage. The file is not encrypted and may contain private URLs. History, cookies, logins, permissions and open windows are not included. Android may also back up settings automatically when device backup is enabled, but restore is not guaranteed.</string>
+    <string name="backup_export">Export backup</string>
+    <string name="backup_import">Restore backup</string>
+    <string name="backup_restore_title">Restore backup?</string>
+    <string name="backup_restore_confirm">This replaces current settings and saved pages. Existing browser history and website data are not changed. You may need to grant permissions and set up your window engine again.</string>
+    <string name="backup_export_success">Backup saved. Keep the file somewhere safe.</string>
+    <string name="backup_import_success">Settings and saved pages restored.</string>
+    <string name="backup_error">Backup could not be read or saved. Check the file and try again.</string>
+
+    <!-- Browser -->
+    <string name="browser_settings">Browser</string>
+    <string name="browser_search_provider">Search engine</string>
+    <string name="browser_search_provider_desc">Searches are sent to the selected provider.</string>
+    <string name="browser_record_history">Save browsing history</string>
+    <string name="browser_record_history_desc">Turning this off does not delete existing history or stop websites storing data.</string>
+    <string name="browser_menu">Browser menu</string>
+    <string name="browser_library">FloatDeck Browser</string>
+    <string name="browser_save_page">Save this page</string>
+    <string name="browser_remove_current">Remove saved page</string>
+    <string name="browser_share">Share link</string>
+    <string name="browser_share_failed">Unable to share this link</string>
+    <string name="browser_bookmarks">Saved pages</string>
+    <string name="browser_remove_bookmark">Remove saved page</string>
+    <string name="browser_no_bookmarks">No saved pages yet</string>
+    <string name="browser_history">Recent history</string>
+    <string name="browser_no_history">No recent pages</string>
+    <string name="browser_clear_history">Clear history</string>
+    <string name="browser_clear_history_confirm">Clear recent browsing history on this device? Saved pages and website data will remain.</string>
+    <string name="browser_page_crashed">This page stopped unexpectedly. Tap to try again.</string>
+
     <!-- Web windows -->
     <string name="web_title">Web windows</string>
     <string name="web_subtitle">Drag and resize over any app. No setup beyond the overlay permission.</string>
@@ -121,6 +153,16 @@
     <string name="theme_sakura">Sakura</string>
     <string name="theme_midnight">Midnight</string>
     <string name="theme_daylight">Daylight</string>
+
+    <string name="theme_galaxy">Galaxy</string>
+    <string name="theme_moonlight">Moonlight</string>
+    <string name="theme_aurora">Aurora</string>
+    <string name="celestial_background">Celestial background</string>
+    <string name="celestial_background_desc">Stars and moon in space-inspired themes</string>
+    <string name="reduced_motion">Reduce motion</string>
+    <string name="reduced_motion_desc">Shorten screen and floating-window animations</string>
+    <string name="remember_web_bounds">Remember web window size and position</string>
+    <string name="background_info">Minimized FloatDeck windows stay open while the service is running. Android or the other app may still pause or stop background activity; windows cannot be restored after a force stop or process death.</string>
 
     <!-- Overlay -->
     <string name="panel_title">Quick launch</string>

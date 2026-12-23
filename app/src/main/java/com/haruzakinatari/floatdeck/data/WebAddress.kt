@@ -2,15 +2,19 @@ package com.haruzakinatari.floatdeck.data
 
 import java.net.URLEncoder
 
+enum class SearchProvider(val searchUrl: String) {
+    GOOGLE("https://www.google.com/search?q="),
+    DUCKDUCKGO("https://duckduckgo.com/?q="),
+    BRAVE("https://search.brave.com/search?q="),
+}
+
 /** Turns what the user typed into a page address. */
 object WebAddress {
-
-    private const val SEARCH = "https://www.google.com/search?q="
 
     private val HOST = Regex("""([a-z0-9-]+\.)+[a-z]{2,}|\d{1,3}(\.\d{1,3}){3}""", RegexOption.IGNORE_CASE)
 
     /** An address for [input]: a web address as typed, anything else as a search. Null if blank. */
-    fun fromInput(input: String): String? {
+    fun fromInput(input: String, provider: SearchProvider = SearchProvider.GOOGLE): String? {
         val text = input.trim()
         if (text.isEmpty()) return null
         if (text.startsWith("https://", ignoreCase = true)) return text
@@ -19,7 +23,7 @@ object WebAddress {
         return if (' ' !in text && (isThisDevice(host) || HOST.matches(host))) {
             upgrade("http://$text")
         } else {
-            SEARCH + URLEncoder.encode(text, "UTF-8")
+            provider.searchUrl + URLEncoder.encode(text, "UTF-8")
         }
     }
 

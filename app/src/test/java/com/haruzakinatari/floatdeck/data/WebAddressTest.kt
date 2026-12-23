@@ -28,6 +28,13 @@ class WebAddressTest {
     }
 
     @Test
+    fun searchProviderOnlyChangesSearches() {
+        assertEquals("https://duckduckgo.com/?q=space+music", WebAddress.fromInput("space music", SearchProvider.DUCKDUCKGO))
+        assertEquals("https://search.brave.com/search?q=a%26b", WebAddress.fromInput("a&b", SearchProvider.BRAVE))
+        assertEquals("https://example.com", WebAddress.fromInput("example.com", SearchProvider.BRAVE))
+    }
+
+    @Test
     fun oneWindowPerSite() {
         assertEquals("youtube.com", WebAddress.siteOf("https://m.youtube.com/watch?v=1"))
         assertEquals("youtube.com", WebAddress.siteOf("https://youtu.be/1"))

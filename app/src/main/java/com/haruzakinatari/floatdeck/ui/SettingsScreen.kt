@@ -1,5 +1,8 @@
 package com.haruzakinatari.floatdeck.ui
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,6 +21,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,6 +30,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,10 +48,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.haruzakinatari.floatdeck.BuildConfig
 import com.haruzakinatari.floatdeck.FloatDeckApp
 import com.haruzakinatari.floatdeck.R
+import com.haruzakinatari.floatdeck.data.BackupFiles
+import com.haruzakinatari.floatdeck.data.BrowserStore
+import com.haruzakinatari.floatdeck.data.UserBackup
 import com.haruzakinatari.floatdeck.data.BubbleSize
 import com.haruzakinatari.floatdeck.data.DeckSettings
 import com.haruzakinatari.floatdeck.data.EngineChoice
 import com.haruzakinatari.floatdeck.data.WindowSize
+import com.haruzakinatari.floatdeck.data.SearchProvider
 import com.haruzakinatari.floatdeck.overlay.FloatingService
 import com.haruzakinatari.floatdeck.ui.components.DeckCard
 import com.haruzakinatari.floatdeck.ui.components.IconBadge
@@ -51,11 +64,64 @@ import com.haruzakinatari.floatdeck.ui.components.ScreenHeader
 import com.haruzakinatari.floatdeck.ui.components.SectionTitle
 import com.haruzakinatari.floatdeck.ui.theme.DeckColors
 import com.haruzakinatari.floatdeck.ui.theme.DeckThemeId
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun SettingsScreen(deck: FloatDeckApp, onBack: () -> Unit, onOpenEngine: () -> Unit) {
     val context = LocalContext.current
     val settings by deck.settings.state.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var confirmRestore by remember { mutableStateOf(false) }
+    val exportBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            val current = deck.settings.current
+            val bookmarks = BrowserStore(context).bookmarks()
+            scope.launch {
+                val success = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val content = UserBackup.encode(current, bookmarks)
+                        UserBackup.decode(content, current) // Never report success for an unreadable backup.
+                        BackupFiles.write(context.contentResolver, uri, content)
+                    }.isSuccess
+                }
+                Toast.makeText(context, if (success) R.string.backup_export_success else R.string.backup_error, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    val importBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val current = deck.settings.current
+            scope.launch {
+                val snapshot = withContext(Dispatchers.IO) {
+                    runCatching { UserBackup.decode(BackupFiles.read(context.contentResolver, uri), current) }.getOrNull()
+                }
+                if (snapshot == null) {
+                    Toast.makeText(context, R.string.backup_error, Toast.LENGTH_LONG).show()
+                } else {
+                    // Preserve the live bubble state even if it changed while the document was read.
+                    deck.settings.update { snapshot.settings.copy(bubbleEnabled = it.bubbleEnabled) }
+                    BrowserStore(context).replaceBookmarks(snapshot.bookmarks)
+                    if (FloatingService.isRunning) FloatingService.sync(context)
+                    Toast.makeText(context, R.string.backup_import_success, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+    if (confirmRestore) {
+        AlertDialog(
+            onDismissRequest = { confirmRestore = false },
+            title = { Text(stringResource(R.string.backup_restore_title)) },
+            text = { Text(stringResource(R.string.backup_restore_confirm)) },
+            confirmButton = {
+                TextButton(onClick = { confirmRestore = false; importBackup.launch(arrayOf("application/json", "text/plain")) }) {
+                    Text(stringResource(R.string.backup_import))
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmRestore = false }) { Text(stringResource(android.R.string.cancel)) } },
+        )
+    }
 
     fun update(transform: (DeckSettings) -> DeckSettings) {
         deck.settings.update(transform)
@@ -74,6 +140,12 @@ fun SettingsScreen(deck: FloatDeckApp, onBack: () -> Unit, onOpenEngine: () -> U
         SectionTitle(stringResource(R.string.section_theme))
         DeckCard {
             ThemePicker(settings.theme) { theme -> update { it.copy(theme = theme) } }
+            Divider()
+            SettingSwitch(stringResource(R.string.celestial_background), stringResource(R.string.celestial_background_desc),
+                settings.celestialBackground) { value -> update { it.copy(celestialBackground = value) } }
+            Divider()
+            SettingSwitch(stringResource(R.string.reduced_motion), stringResource(R.string.reduced_motion_desc),
+                settings.reducedMotion) { value -> update { it.copy(reducedMotion = value) } }
         }
 
         SectionTitle(stringResource(R.string.section_engine))
@@ -101,6 +173,12 @@ fun SettingsScreen(deck: FloatDeckApp, onBack: () -> Unit, onOpenEngine: () -> U
 
         SectionTitle(stringResource(R.string.section_windows))
         DeckCard {
+            Text(stringResource(R.string.background_info), style = MaterialTheme.typography.bodySmall, color = DeckColors.Muted)
+            Divider()
+            SettingSwitch(stringResource(R.string.remember_web_bounds), null, settings.rememberWebBounds) { value ->
+                update { it.copy(rememberWebBounds = value) }
+            }
+            Divider()
             Label(stringResource(R.string.window_size))
             PillSelector(
                 options = WindowSize.entries,
@@ -124,6 +202,24 @@ fun SettingsScreen(deck: FloatDeckApp, onBack: () -> Unit, onOpenEngine: () -> U
                 label = { "${(it * 100).toInt()}%" },
                 onSelect = { scale -> update { it.copy(contentScale = scale) } },
             )
+        }
+
+        SectionTitle(stringResource(R.string.browser_settings))
+        DeckCard {
+            Label(stringResource(R.string.browser_search_provider), stringResource(R.string.browser_search_provider_desc))
+            PillSelector(
+                options = SearchProvider.entries,
+                selected = settings.searchProvider,
+                label = { when (it) {
+                    SearchProvider.GOOGLE -> "Google"
+                    SearchProvider.DUCKDUCKGO -> "DuckDuckGo"
+                    SearchProvider.BRAVE -> "Brave"
+                } },
+                onSelect = { provider -> update { it.copy(searchProvider = provider) } },
+            )
+            Divider()
+            SettingSwitch(stringResource(R.string.browser_record_history), stringResource(R.string.browser_record_history_desc),
+                settings.recordBrowserHistory) { value -> update { it.copy(recordBrowserHistory = value) } }
         }
 
         SectionTitle(stringResource(R.string.section_bubble))
@@ -164,6 +260,19 @@ fun SettingsScreen(deck: FloatDeckApp, onBack: () -> Unit, onOpenEngine: () -> U
                     onCheckedChange = { value -> update { it.copy(startOnBoot = value) } },
                     modifier = Modifier.testTag("start-on-boot"),
                 )
+            }
+        }
+
+        SectionTitle(stringResource(R.string.backup_title))
+        DeckCard {
+            Text(stringResource(R.string.backup_description), style = MaterialTheme.typography.bodySmall, color = DeckColors.Muted)
+            Row {
+                TextButton(onClick = { exportBackup.launch("FloatDeck-backup.json") }) {
+                    Text(stringResource(R.string.backup_export))
+                }
+                TextButton(onClick = { confirmRestore = true }) {
+                    Text(stringResource(R.string.backup_import))
+                }
             }
         }
 
@@ -256,4 +365,15 @@ private fun Label(title: String, description: String? = null) {
 @Composable
 private fun Divider() {
     HorizontalDivider(Modifier.padding(vertical = 14.dp), color = DeckColors.Outline)
+}
+
+@Composable
+private fun SettingSwitch(title: String, description: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = DeckColors.OnSurface)
+            if (description != null) Text(description, style = MaterialTheme.typography.bodySmall, color = DeckColors.Muted)
+        }
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
 }

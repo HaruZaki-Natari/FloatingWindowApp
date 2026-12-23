@@ -230,7 +230,7 @@ fun HomeScreen(deck: FloatDeckApp, onOpenSettings: () -> Unit, onOpenEngine: () 
                         Spacer(Modifier.height(8.dp))
                         WebShortcutRow(::openWeb, tagPrefix = "web")
                         Spacer(Modifier.height(8.dp))
-                        AddressField(::openWeb)
+                        AddressField(::openWeb, searchProvider = settings.searchProvider)
                     }
                 }
             }

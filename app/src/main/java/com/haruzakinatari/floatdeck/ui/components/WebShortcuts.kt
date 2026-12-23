@@ -40,6 +40,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.haruzakinatari.floatdeck.R
+import com.haruzakinatari.floatdeck.data.SearchProvider
 import com.haruzakinatari.floatdeck.data.WebAddress
 import com.haruzakinatari.floatdeck.data.WebShortcut
 import com.haruzakinatari.floatdeck.ui.theme.DeckColors
@@ -82,11 +83,11 @@ fun WebShortcutRow(onOpen: (String) -> Unit, tagPrefix: String, modifier: Modifi
 
 /** Where any address or search can be typed. */
 @Composable
-fun AddressField(onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
+fun AddressField(onOpen: (String) -> Unit, modifier: Modifier = Modifier, searchProvider: SearchProvider = SearchProvider.GOOGLE) {
     var text by remember { mutableStateOf("") }
 
     fun go() {
-        val url = WebAddress.fromInput(text) ?: return
+        val url = WebAddress.fromInput(text, searchProvider) ?: return
         text = ""
         onOpen(url)
     }

@@ -15,8 +15,8 @@ android {
         applicationId = "com.haruzakinatari.floatdeck"
         minSdk = 29
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.3"
+        versionCode = 5
+        versionName = "0.4"
     }
 
     signingConfigs {
@@ -98,4 +98,5 @@ dependencies {
     implementation(libs.shizuku.provider)
 
     testImplementation(libs.junit)
+    testImplementation("org.json:json:20240303")
 }
