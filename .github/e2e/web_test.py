@@ -382,7 +382,7 @@ def local_image():
     # A tiny local PNG; the document picker grants access to this one file only.
     filename = os.path.join(e2e.OUT, "floatdeck-test.png")
     with open(filename, "wb") as file:
-        file.write(base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aX8AAAAASUVORK5CYII="))
+        file.write(base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEUlEQVR4nGP4z8AARGDiPwMAHfAD/aAzCYkAAAAASUVORK5CYII="))
     adb("push", filename, "/sdcard/Download/floatdeck-test.png")
     shell("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/floatdeck-test.png")
     e2e.open_app()
