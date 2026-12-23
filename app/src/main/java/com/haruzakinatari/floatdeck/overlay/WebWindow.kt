@@ -945,6 +945,8 @@ internal class WebWindow(
     // endregion
 
     private companion object {
+        const val MAX_TABS = 4
+        const val BROWSER_HOME = """<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>FloatDeck Browser</title><style>body{background:#121521;color:#f5f5ff;font:16px sans-serif;text-align:center;padding:36px 18px}h2{color:#ae9cff}p{color:#b6bdd0}</style><h2>FloatDeck Browser</h2><p>Search or type an address above</p>"""
         /**
          * A window without an activity can't open the dialogs and pop-ups some fields need. Date
          * and colour fields become plain fields, multiple selections single ones, and a drop-down
