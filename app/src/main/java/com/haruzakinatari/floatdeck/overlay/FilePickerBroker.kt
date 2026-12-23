@@ -72,6 +72,9 @@ internal object FilePickerBroker {
                 held.getOrPut(uri) { mutableSetOf() }.add(item.owner)
             }.isSuccess
         }
+        if (uris.isNotEmpty() && accepted.isEmpty()) {
+            Toast.makeText(context, R.string.file_picker_access_failed, Toast.LENGTH_LONG).show()
+        }
         item.callback(accepted.ifEmpty { null })
     }
 

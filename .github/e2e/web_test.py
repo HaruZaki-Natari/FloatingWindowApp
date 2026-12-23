@@ -187,6 +187,11 @@ def tabs_and_upload():
     screenshot("file-picker")
     if entry is not None:
         tap_node(entry)
+        time.sleep(2)
+        confirm = wait_node(text="Open", timeout=3)
+        if confirm is not None:
+            tap_node(confirm)
+        screenshot("file-selected")
     record("a selected document reaches the web page", bool(reported("upload=FloatDeck-upload", 20)),
            "picker item found=" + str(entry is not None))
     key("KEYCODE_HOME")
@@ -404,6 +409,11 @@ def local_image():
             entry = wait_node(text="floatdeck-test.png", timeout=10)
     if entry is not None:
         tap_node(entry)
+        time.sleep(2)
+        confirm = wait_node(text="Open", timeout=3)
+        if confirm is not None:
+            tap_node(confirm)
+        screenshot("image-selected")
     title = "FloatDeck:media:1"
     shown = wait_for(lambda: e2e.showing(title), 15)
     screenshot("local-image")

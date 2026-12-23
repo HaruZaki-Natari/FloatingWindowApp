@@ -202,6 +202,7 @@
     <string name="web_translate">Translate</string>
     <string name="web_address_hint">Search or type an address</string>
     <string name="web_open">Open</string>
+    <string name="file_picker_access_failed">Could not access the selected file. Try another document provider.</string>
     <string name="file_picker_unavailable">No compatible file picker is available.</string>
     <string name="toast_web_no_upload">Uploading isn\'t possible in a floating window. Use your browser for that.</string>
     <string name="toast_web_unavailable">Android System WebView isn\'t available right now</string>
