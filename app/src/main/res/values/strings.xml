@@ -100,6 +100,24 @@
     <string name="about_source">Source code and releases</string>
     <string name="about_licenses">Plus Jakarta Sans (OFL) · Shizuku API (Apache 2.0) · AndroidX (Apache 2.0)</string>
 
+    <!-- On-device screen translation -->
+    <string name="screen_translate_action">Translate screen (on device)</string>
+    <string name="screen_translate_consent_title">Translate a screenshot?</string>
+    <string name="screen_translate_consent">Android will ask you to allow one screen capture. The image and recognized text stay on this device. English text can be translated to Thai. The language model may need a one-time download from Google, which uses internet and data. Protected screens may appear black. Close the result to remove the screenshot from memory.</string>
+    <string name="screen_translate_continue">Continue</string>
+    <string name="screen_translate_notification">Screen translation is active</string>
+    <string name="screen_translate_notification_desc">Tap Close in the translation overlay to finish.</string>
+    <string name="screen_translate_words">Words</string>
+    <string name="screen_translate_lines">Lines</string>
+    <string name="screen_translate_hint">Tap an English word or line to translate it to Thai</string>
+    <string name="screen_translate_empty">No readable English words found. Protected screens cannot be captured.</string>
+    <string name="screen_translate_error">Screen translation failed. Please try again.</string>
+    <string name="screen_translate_loading">Preparing the offline model or translating…</string>
+    <string name="screen_translate_download_failed">Could not prepare the model or translate. Check your internet connection for the first download and try again.</string>
+    <string name="screen_translate_capture_timeout">Could not capture the screen. Please try again.</string>
+    <string name="screen_translate_status">Recognizing text on device…</string>
+    <string name="screen_translate_no_overlay">Allow display over other apps to use screen translation.</string>
+
     <!-- Floating companion -->
     <string name="bubble_appearance">Bubble appearance</string>
     <string name="bubble_style_classic">Classic</string>
@@ -116,7 +134,7 @@
     <string name="mascot_walk">Walk on screen</string>
     <string name="mascot_walk_desc">Walks horizontally; paused when motion is reduced or the screen is off.</string>
     <string name="mascot_description">FloatDeck companion. Tap to open quick launch; drag to move.</string>
-    <string name="mascot_translation_limit">The companion is not an AI and cannot read or translate other apps or games. The Translate shortcut opens a third-party website.</string>
+    <string name="mascot_translation_limit">Screen translation captures one image with your permission and can translate selected English words to Thai on device. The Translate website shortcut is separate.</string>
 
     <!-- Backup -->
     <string name="backup_title">Backup and restore</string>

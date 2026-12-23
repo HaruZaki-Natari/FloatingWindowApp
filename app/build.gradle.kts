@@ -94,6 +94,9 @@ dependencies {
     implementation(libs.androidx.webkit)
     implementation(libs.coroutines.android)
 
+    implementation("com.google.mlkit:text-recognition:16.0.1")
+    implementation("com.google.mlkit:translate:17.0.3")
+
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)
 

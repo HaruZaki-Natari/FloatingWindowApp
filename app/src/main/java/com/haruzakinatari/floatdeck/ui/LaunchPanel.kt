@@ -74,6 +74,7 @@ fun LaunchPanel(
     onLaunch: (AppEntry) -> Unit,
     onOpenWeb: (String) -> Unit,
     onOpenDeck: () -> Unit,
+    onScreenTranslate: () -> Unit,
     openWindows: List<OpenWindow>,
     onOpenWindow: (String) -> Unit,
     onMinimizeAll: () -> Unit,
@@ -204,6 +205,9 @@ fun LaunchPanel(
                 items(filtered, key = { it.key }) { app ->
                     AppTile(app, { onLaunch(app) }, Modifier.testTag("panel-app:${app.packageName}"))
                 }
+            }
+            TextButton(onClick = onScreenTranslate, modifier = Modifier.fillMaxWidth().testTag("screen-translate")) {
+                Text(stringResource(R.string.screen_translate_action))
             }
             QuietButton(
                 stringResource(R.string.panel_manage),

@@ -35,7 +35,8 @@ top of the screen, from a bubble that is always within reach.
 
 ## Limitations
 
-- The companion is a decorative launcher, not an AI assistant. It does not read the screen, recognize game text, or translate other apps. The Translate shortcut opens a third-party website and only translates content you provide there.
+- Screen translation is a one-shot capture that requires Android's screen-capture consent every time. It uses on-device Latin text recognition and English-to-Thai translation. You can select a word or a line, but it is not continuous live subtitle translation. A language model must be downloaded from Google before first use; the captured image and recognized text are processed locally and not uploaded for translation. Protected screens can appear black. The separate Translate website shortcut opens a third-party site.
+- The companion is a decorative launcher, not a conversational AI. It walks horizontally and does not climb other apps or windows.
 
 - The optional ad blocker uses a small bundled host list, not a complete filter engine. It may miss ads or block useful content. It does not apply to other apps. Turn it off and reload if a site breaks.
 
@@ -105,7 +106,7 @@ FloatDeck เปิดเว็บและแอปในหน้าต่า�
    - **Android bubbles:** ใช้บับเบิลของ Android (Android 11 ขึ้นไป) ไม่ต้องลงแอปเสริม แต่ Android เป็นคนกำหนดขนาดและตำแหน่ง
    - **System pop-up view:** หน้าต่าง freeform ของเครื่อง บางรุ่นต้องเปิด *Freeform windows* ใน Developer options แล้วรีบูต
 
-**เพื่อนลอย:** เปิดรูปแมวหรือกระต่ายแยกจาก bubble ได้ใน Settings แตะเพื่อเปิดแผงทางลัดหรือลากย้ายได้ ตัวละครยังไม่ใช่ AI และยังอ่านหรือแปลข้อความในเกมไม่ได้
+**เพื่อนลอย:** เปิดรูปแมวหรือกระต่ายแยกจาก bubble ได้ใน Settings แตะเพื่อเปิดแผงทางลัดหรือลากย้ายได้ ตัวละครยังไม่ใช่ AI แบบสนทนา และยังปีนหน้าต่างไม่ได้ สามารถเลือกแปลคำหรือบรรทัดภาษาอังกฤษเป็นไทยจากภาพหน้าจอทีละครั้งผ่านเมนูทางลัด โดย Android จะขอสิทธิ์จับภาพทุกครั้ง และอาจต้องดาวน์โหลดโมเดลครั้งแรก
 
 **ธีม:** มี 13 แบบ รวม Galaxy, Moonlight, Aurora, Starfall, Eclipse และ Cloud พร้อมตัวเลือกพื้นหลังดวงดาว ลดภาพเคลื่อนไหว และจำขนาดหน้าต่างเว็บ
 

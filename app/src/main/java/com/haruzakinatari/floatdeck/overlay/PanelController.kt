@@ -16,6 +16,7 @@ import com.haruzakinatari.floatdeck.FloatDeckApp
 import com.haruzakinatari.floatdeck.MainActivity
 import com.haruzakinatari.floatdeck.data.AppEntry
 import com.haruzakinatari.floatdeck.engine.Launcher
+import com.haruzakinatari.floatdeck.translation.ScreenTranslateActivity
 import com.haruzakinatari.floatdeck.ui.LaunchPanel
 import com.haruzakinatari.floatdeck.ui.OpenWindow
 import com.haruzakinatari.floatdeck.ui.theme.FloatDeckTheme
@@ -51,6 +52,7 @@ internal class PanelController(
                     onLaunch = ::launch,
                     onOpenWeb = ::openWeb,
                     onOpenDeck = ::openDeck,
+                    onScreenTranslate = ::screenTranslate,
                     openWindows = openWindows,
                     onOpenWindow = { key -> dismiss(); onOpenWindow(key) },
                     onMinimizeAll = { dismiss(); onMinimizeAll() },
@@ -101,6 +103,11 @@ internal class PanelController(
     private fun openWeb(url: String) {
         dismiss()
         FloatingService.openWeb(context, url)
+    }
+
+    private fun screenTranslate() {
+        dismiss()
+        context.startActivity(Intent(context, ScreenTranslateActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     private fun openDeck() {
