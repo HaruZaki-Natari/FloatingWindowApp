@@ -6,6 +6,7 @@ A test page served from this machine reports what happens inside the window (adb
 it "localhost" on the emulator). Screenshots and diagnostics go to e2e-out/.
 """
 import os
+import base64
 import re
 import sys
 import threading
@@ -375,6 +376,49 @@ def close():
     record("close removes the windows", e2e.frame_of(WINDOW) is None and e2e.frame_of(YOUTUBE) is None)
 
 
+
+@e2e.step("floating local image")
+def local_image():
+    # A tiny local PNG; the document picker grants access to this one file only.
+    filename = os.path.join(e2e.OUT, "floatdeck-test.png")
+    with open(filename, "wb") as file:
+        file.write(base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aX8AAAAASUVORK5CYII="))
+    adb("push", filename, "/sdcard/Download/floatdeck-test.png")
+    shell("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/floatdeck-test.png")
+    e2e.open_app()
+    shortcut = e2e.scroll_until("web:media")
+    if shortcut is None:
+        record("local media shortcut is available", False)
+        return
+    tap_node(shortcut)
+    entry = wait_node(text="floatdeck-test.png", timeout=5)
+    if entry is None:
+        downloads = wait_node(text="Downloads", timeout=3)
+        if downloads is None:
+            roots = wait_node(desc="Show roots", timeout=3)
+            if roots is not None:
+                tap_node(roots)
+                downloads = wait_node(text="Downloads", timeout=5)
+        if downloads is not None:
+            tap_node(downloads)
+            entry = wait_node(text="floatdeck-test.png", timeout=10)
+    if entry is not None:
+        tap_node(entry)
+    title = "FloatDeck:media:1"
+    shown = wait_for(lambda: e2e.showing(title), 15)
+    screenshot("local-image")
+    record("selected local image opens in a floating window", bool(shown), "picker item found=" + str(entry is not None))
+    if shown:
+        tap(*title_button(1, title))  # image windows have close and minimize
+        chip = wait_for(lambda: e2e.frame_of(chip_of(title)), 8)
+        record("local image can minimize to a chip", bool(chip))
+        if chip:
+            tap(*e2e.center(chip))
+            wait_for(lambda: e2e.frame_of(chip_of(title)) is None, 8)
+        tap(*title_button(0, title))
+        wait_for(lambda: e2e.frame_of(title) is None, 8)
+
+
 def main():
     os.makedirs(e2e.OUT, exist_ok=True)
     server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
@@ -387,7 +431,7 @@ def main():
     adb("logcat", "-c", check=False)
 
     for run in (install, open_window, tabs_and_upload, move_and_resize, keyboard, controls, back_and_focus,
-                minimize_maximize, youtube, themes, close):
+                minimize_maximize, youtube, themes, close, local_image):
         run()
 
     logcat = adb("logcat", "-d", check=False)
