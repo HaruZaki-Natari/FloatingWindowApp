@@ -156,6 +156,17 @@ def open_window():
     record("it stays over the home screen", e2e.showing(WINDOW))
 
 
+def tap_document(node):
+    # Android 11 DocumentsUI exposes the filename as a non-clickable label at the bottom of a
+    # large grid tile. Tap its preview area instead of the label on that version.
+    left, top, right, bottom = e2e.bounds_of(node)
+    log("document node bounds: " + str((left, top, right, bottom)))
+    if shell("getprop ro.build.version.sdk").strip() == "30":
+        tap((left + right) // 2, max(0, top - e2e.dp(40)))
+    else:
+        tap_node(node)
+
+
 @e2e.step("browser tabs and local upload")
 def tabs_and_upload():
     new_tab = wait_node(desc="New tab", timeout=10)
@@ -186,7 +197,7 @@ def tabs_and_upload():
             entry = wait_node(text="floatdeck-upload.txt", timeout=10)
     screenshot("file-picker")
     if entry is not None:
-        tap_node(entry)
+        tap_document(entry)
         time.sleep(2)
         confirm = wait_node(text="Open", timeout=3)
         if confirm is not None:
@@ -408,7 +419,7 @@ def local_image():
             tap_node(downloads)
             entry = wait_node(text="floatdeck-test.png", timeout=10)
     if entry is not None:
-        tap_node(entry)
+        tap_document(entry)
         time.sleep(2)
         confirm = wait_node(text="Open", timeout=3)
         if confirm is not None:
