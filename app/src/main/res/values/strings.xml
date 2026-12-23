@@ -103,7 +103,7 @@
     <!-- On-device screen translation -->
     <string name="screen_translate_action">Translate screen (on device)</string>
     <string name="screen_translate_consent_title">Translate a screenshot?</string>
-    <string name="screen_translate_consent">Android will ask you to allow one screen capture. The image and recognized text stay on this device. English text can be translated to Thai. The language model may need a one-time download from Google, which uses internet and data. Protected screens may appear black. Close the result to remove the screenshot from memory.</string>
+    <string name="screen_translate_consent">Android will ask you to allow one screen capture. The image and recognized text stay on this device. English text can be translated to Thai. The language model may need a one-time download from Google, which uses internet and data. Protected screens may appear black. Close the result to discard the screenshot.</string>
     <string name="screen_translate_continue">Continue</string>
     <string name="screen_translate_notification">Screen translation is active</string>
     <string name="screen_translate_notification_desc">Tap Close in the translation overlay to finish.</string>
@@ -112,6 +112,7 @@
     <string name="screen_translate_hint">Tap an English word or line to translate it to Thai</string>
     <string name="screen_translate_empty">No readable English words found. Protected screens cannot be captured.</string>
     <string name="screen_translate_error">Screen translation failed. Please try again.</string>
+    <string name="screen_translate_result">%1$s\n%2$s</string>
     <string name="screen_translate_loading">Preparing the offline model or translating…</string>
     <string name="screen_translate_download_failed">Could not prepare the model or translate. Check your internet connection for the first download and try again.</string>
     <string name="screen_translate_capture_timeout">Could not capture the screen. Please try again.</string>

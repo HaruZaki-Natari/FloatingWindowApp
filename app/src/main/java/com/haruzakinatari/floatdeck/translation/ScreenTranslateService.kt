@@ -61,6 +61,7 @@ class ScreenTranslateService : Service() {
         }
     }
     private val timeout = Runnable { if (active && !captured) fail(R.string.screen_translate_capture_timeout) }
+    private val recognitionTimeout = Runnable { if (active && resultOverlay == null) fail(R.string.screen_translate_error) }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -122,6 +123,7 @@ class ScreenTranslateService : Service() {
                 val image = runCatching { source.acquireLatestImage() }.getOrNull() ?: return@setOnImageAvailableListener
                 val bitmap = try {
                     val plane = image.planes[0]
+                    require(plane.pixelStride == 4)
                     val paddedWidth = image.width + (plane.rowStride - plane.pixelStride * image.width) / plane.pixelStride
                     require(paddedWidth > 0 && paddedWidth.toLong() * image.height <= 24_000_000L)
                     val padded = Bitmap.createBitmap(paddedWidth, image.height, Bitmap.Config.ARGB_8888)
@@ -160,7 +162,15 @@ class ScreenTranslateService : Service() {
     private fun recognize(bitmap: Bitmap) {
         Toast.makeText(this, R.string.screen_translate_status, Toast.LENGTH_SHORT).show()
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-        recognizer.process(InputImage.fromBitmap(bitmap, 0))
+        handler.postDelayed(recognitionTimeout, 30_000)
+        val task = try {
+            recognizer.process(InputImage.fromBitmap(bitmap, 0))
+        } catch (_: Exception) {
+            recognizer.close()
+            fail(R.string.screen_translate_error)
+            return
+        }
+        task
             .addOnSuccessListener { result ->
                 if (!active) return@addOnSuccessListener
                 val lines = mutableListOf<ScreenWord>()
@@ -173,7 +183,10 @@ class ScreenTranslateService : Service() {
                 else showResult(bitmap, words, lines)
             }
             .addOnFailureListener { if (active) fail(R.string.screen_translate_error) }
-            .addOnCompleteListener { recognizer.close() }
+            .addOnCompleteListener {
+                handler.removeCallbacks(recognitionTimeout)
+                recognizer.close()
+            }
     }
 
     private fun showResult(bitmap: Bitmap, words: List<ScreenWord>, lines: List<ScreenWord>) {
@@ -227,7 +240,7 @@ class ScreenTranslateService : Service() {
         client.downloadModelIfNeeded().addOnSuccessListener {
             if (!active || request != sequence) return@addOnSuccessListener
             client.translate(text).addOnSuccessListener { translated ->
-                if (active && request == sequence) result.text = "$text\n$translated"
+                if (active && request == sequence) result.text = getString(R.string.screen_translate_result, text, translated)
             }.addOnFailureListener { if (active && request == sequence) result.setText(R.string.screen_translate_download_failed) }
         }.addOnFailureListener { if (active && request == sequence) result.setText(R.string.screen_translate_download_failed) }
     }
