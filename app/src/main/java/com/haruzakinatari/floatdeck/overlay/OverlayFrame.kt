@@ -509,6 +509,21 @@ internal abstract class OverlayFrame(
         chipParams = null
     }
 
+    /** Do not obscure Android's file picker with floating windows or minimized chips. */
+    fun setPickerHidden(hidden: Boolean) {
+        if (closed) return
+        params.alpha = if (hidden || minimized) 0f else 1f
+        params.flags = if (hidden || minimized) params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            else params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        update()
+        chipParams?.let { place ->
+            place.alpha = if (hidden) 0f else 1f
+            place.flags = if (hidden) place.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                else place.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+            chip?.let { view -> if (view.isAttachedToWindow) windowManager.updateViewLayout(view, place) }
+        }
+    }
+
     protected fun update() {
         if (root.isAttachedToWindow) windowManager.updateViewLayout(root, params)
     }

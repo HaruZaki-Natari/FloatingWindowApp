@@ -13,6 +13,7 @@ import com.haruzakinatari.floatdeck.R
 /** Only the document picker can grant access; no broad storage permission is requested. */
 internal object FilePickerBroker {
     private data class Pending(val token: Long, val owner: Any, val multiple: Boolean, val callback: (List<Uri>?) -> Unit)
+    var onPickerState: ((Boolean) -> Unit)? = null
     private var pending: Pending? = null
     private var nextToken = 0L
     private val held = mutableMapOf<Uri, MutableSet<Any>>()
@@ -20,9 +21,11 @@ internal object FilePickerBroker {
     fun pick(context: Context, owner: Any, accept: Array<String>, multiple: Boolean, callback: (List<Uri>?) -> Unit) {
         val previous = pending
         pending = null
+        if (previous != null) onPickerState?.invoke(false)
         previous?.callback?.invoke(null)
         val item = Pending(++nextToken, owner, multiple, callback)
         pending = item
+        onPickerState?.invoke(true)
         val types = accept.flatMap { it.split(',') }.mapNotNull { raw ->
             val type = raw.trim().lowercase()
             when {
@@ -42,7 +45,10 @@ internal object FilePickerBroker {
                 .putExtra(FilePickerActivity.EXTRA_TOKEN, item.token)
                 .putExtra(FilePickerActivity.EXTRA_PICKER, intent))
         } catch (_: Exception) {
-            if (pending === item) pending = null
+            if (pending === item) {
+                pending = null
+                onPickerState?.invoke(false)
+            }
             callback(null)
             Toast.makeText(context, R.string.file_picker_unavailable, Toast.LENGTH_LONG).show()
         }
@@ -51,6 +57,7 @@ internal object FilePickerBroker {
     fun deliver(context: Context, token: Long, resultCode: Int, data: Intent?) {
         val item = pending?.takeIf { it.token == token } ?: return
         pending = null
+        onPickerState?.invoke(false)
         if (resultCode != Activity.RESULT_OK || data == null) { item.callback(null); return }
         val uris = buildList {
             data.data?.let(::add)
@@ -72,6 +79,7 @@ internal object FilePickerBroker {
         if (pending?.owner === owner) {
             val callback = pending?.callback
             pending = null
+            onPickerState?.invoke(false)
             callback?.invoke(null)
         }
         val iterator = held.iterator()

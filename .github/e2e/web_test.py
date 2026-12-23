@@ -122,6 +122,11 @@ def install():
 @e2e.step("open a web window from the home screen")
 def open_window():
     e2e.open_app()
+    # Emulator launcher occasionally shows an ANR on cold boot, over the app itself.
+    stuck_launcher = wait_node(text="Close app", timeout=3)
+    if stuck_launcher is not None:
+        tap_node(stuck_launcher)
+        e2e.open_app()
     screenshot("home")
     field = e2e.scroll_until("web-address")
     if field is None:

@@ -75,6 +75,14 @@ internal class MascotController(
         else view.phase = 0f
     }
 
+    fun setPickerHidden(hidden: Boolean) {
+        if (!attached) return
+        params.alpha = if (hidden) 0f else 1f
+        params.flags = if (hidden) params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            else params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        windowManager.updateViewLayout(view, params)
+    }
+
     fun onScreenChanged() {
         if (!attached) return
         fitOnScreen()

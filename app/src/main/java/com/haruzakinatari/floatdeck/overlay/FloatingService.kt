@@ -70,6 +70,13 @@ class FloatingService : Service() {
 
     private val appWindows get() = windows.values.filterIsInstance<FloatingWindow>()
 
+    private val pickerState: (Boolean) -> Unit = { hidden ->
+        if (hidden) panel?.remove()
+        windows.values.toList().forEach { it.setPickerHidden(hidden) }
+        bubble?.setPickerHidden(hidden)
+        mascot?.setPickerHidden(hidden)
+    }
+
     private val serviceLost: () -> Unit = {
         if (appWindows.isNotEmpty()) {
             appWindows.forEach { it.close() }
@@ -116,6 +123,7 @@ class FloatingService : Service() {
         overlayContext = createOverlayContext()
         windowManager = overlayContext.getSystemService(WindowManager::class.java)
         floatDeck.shizuku.onServiceLost = serviceLost
+        FilePickerBroker.onPickerState = pickerState
         // Loading the web engine takes the longest part of opening the first web window, so do it
         // before one is asked for, but after whatever started the service.
         handler.postDelayed({ runCatching { WebSettings.getDefaultUserAgent(overlayContext) } }, WARM_UP_MS)
@@ -174,6 +182,7 @@ class FloatingService : Service() {
         bubble = null
         mascot?.remove()
         mascot = null
+        if (FilePickerBroker.onPickerState === pickerState) FilePickerBroker.onPickerState = null
         if (floatDeck.shizuku.onServiceLost === serviceLost) floatDeck.shizuku.onServiceLost = null
         scope.cancel()
         super.onDestroy()
