@@ -13,12 +13,14 @@ class UserBackupTest {
     @Test
     fun roundTripKeepsSettingsAndBookmarksButNotLiveBubbleState() {
         val original = DeckSettings(theme = DeckThemeId.GALAXY, bubbleEnabled = true,
+            mascotEnabled = true, mascotStyle = MascotStyle.BUNNY, bubbleStyle = BubbleStyle.CAT,
             pinned = listOf("com.example/.Main"), searchProvider = SearchProvider.BRAVE)
         val json = UserBackup.encode(original, listOf(page))
         val restored = UserBackup.decode(json, DeckSettings(bubbleEnabled = false))
-        assertEquals(original.copy(bubbleEnabled = false), restored.settings)
+        assertEquals(original.copy(bubbleEnabled = false, mascotEnabled = false), restored.settings)
         assertEquals(listOf(page), restored.bookmarks)
         assertFalse(json.contains("bubbleEnabled"))
+        assertFalse(json.contains("mascotEnabled"))
         assertFalse(json.contains("history"))
     }
 
@@ -27,6 +29,8 @@ class UserBackupTest {
         val json = JSONObject(UserBackup.encode(DeckSettings(), emptyList()))
         json.getJSONObject("settings").remove("blockAds")
         json.getJSONObject("settings").remove("rememberAppBounds")
+        json.getJSONObject("settings").remove("mascotStyle")
+        json.getJSONObject("settings").remove("bubbleStyle")
         val restored = UserBackup.decode(json.toString(), DeckSettings(blockAds = false, rememberAppBounds = false))
         assertFalse(restored.settings.blockAds)
         assertFalse(restored.settings.rememberAppBounds)

@@ -16,6 +16,9 @@ enum class EngineChoice { AUTO, SHIZUKU, SYSTEM, BUBBLES }
 enum class WindowSize(val widthFraction: Float) { COMPACT(0.64f), MEDIUM(0.76f), LARGE(0.9f) }
 
 enum class BubbleSize(val dp: Int) { SMALL(46), MEDIUM(56), LARGE(66) }
+enum class MascotStyle { CAT, BUNNY }
+enum class BubbleStyle { CLASSIC, CAT, BUNNY }
+enum class BubbleLongPress { NONE, TRANSLATE }
 
 @Immutable
 data class DeckSettings(
@@ -24,6 +27,12 @@ data class DeckSettings(
     val contentScale: Float = 0.85f,
     val bubbleSize: BubbleSize = BubbleSize.MEDIUM,
     val bubbleIdleAlpha: Float = 0.65f,
+    val bubbleStyle: BubbleStyle = BubbleStyle.CLASSIC,
+    val bubbleLongPress: BubbleLongPress = BubbleLongPress.NONE,
+    val mascotEnabled: Boolean = false,
+    val mascotStyle: MascotStyle = MascotStyle.CAT,
+    val mascotSize: BubbleSize = BubbleSize.MEDIUM,
+    val mascotWalk: Boolean = true,
     val startOnBoot: Boolean = false,
     val bubbleEnabled: Boolean = false,
     val pinned: List<String> = emptyList(),
@@ -115,6 +124,12 @@ class SettingsStore(context: Context) {
             contentScale = prefs.getFloat("content_scale", defaults.contentScale),
             bubbleSize = prefs.enum("bubble_size", defaults.bubbleSize),
             bubbleIdleAlpha = prefs.getFloat("bubble_alpha", defaults.bubbleIdleAlpha),
+            bubbleStyle = prefs.enum("bubble_style", defaults.bubbleStyle),
+            bubbleLongPress = prefs.enum("bubble_long_press", defaults.bubbleLongPress),
+            mascotEnabled = prefs.getBoolean("mascot_enabled", defaults.mascotEnabled),
+            mascotStyle = prefs.enum("mascot_style", defaults.mascotStyle),
+            mascotSize = prefs.enum("mascot_size", defaults.mascotSize),
+            mascotWalk = prefs.getBoolean("mascot_walk", defaults.mascotWalk),
             startOnBoot = prefs.getBoolean("start_on_boot", defaults.startOnBoot),
             bubbleEnabled = prefs.getBoolean("bubble_enabled", defaults.bubbleEnabled),
             pinned = prefs.getString("pinned", "").orEmpty().split('\n').filter { it.isNotBlank() },
@@ -135,6 +150,12 @@ class SettingsStore(context: Context) {
         putFloat("content_scale", s.contentScale)
         putString("bubble_size", s.bubbleSize.name)
         putFloat("bubble_alpha", s.bubbleIdleAlpha)
+        putString("bubble_style", s.bubbleStyle.name)
+        putString("bubble_long_press", s.bubbleLongPress.name)
+        putBoolean("mascot_enabled", s.mascotEnabled)
+        putString("mascot_style", s.mascotStyle.name)
+        putString("mascot_size", s.mascotSize.name)
+        putBoolean("mascot_walk", s.mascotWalk)
         putBoolean("start_on_boot", s.startOnBoot)
         putBoolean("bubble_enabled", s.bubbleEnabled)
         putString("pinned", s.pinned.joinToString("\n"))

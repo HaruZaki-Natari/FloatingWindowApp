@@ -19,6 +19,11 @@ object UserBackup {
             .put("contentScale", settings.contentScale.toDouble())
             .put("bubbleSize", settings.bubbleSize.name)
             .put("bubbleIdleAlpha", settings.bubbleIdleAlpha.toDouble())
+            .put("bubbleStyle", settings.bubbleStyle.name)
+            .put("bubbleLongPress", settings.bubbleLongPress.name)
+            .put("mascotStyle", settings.mascotStyle.name)
+            .put("mascotSize", settings.mascotSize.name)
+            .put("mascotWalk", settings.mascotWalk)
             .put("startOnBoot", settings.startOnBoot)
             .put("pinned", JSONArray(settings.pinned))
             .put("theme", settings.theme.name)
@@ -57,6 +62,11 @@ object UserBackup {
             contentScale = scale,
             bubbleSize = BubbleSize.valueOf(s.getString("bubbleSize")),
             bubbleIdleAlpha = alpha,
+            bubbleStyle = BubbleStyle.valueOf(s.optString("bubbleStyle", current.bubbleStyle.name)),
+            bubbleLongPress = BubbleLongPress.valueOf(s.optString("bubbleLongPress", current.bubbleLongPress.name)),
+            mascotStyle = MascotStyle.valueOf(s.optString("mascotStyle", current.mascotStyle.name)),
+            mascotSize = BubbleSize.valueOf(s.optString("mascotSize", current.mascotSize.name)),
+            mascotWalk = s.optBoolean("mascotWalk", current.mascotWalk),
             startOnBoot = s.getBoolean("startOnBoot"),
             // Do not start an overlay automatically on a new device.
             bubbleEnabled = current.bubbleEnabled,

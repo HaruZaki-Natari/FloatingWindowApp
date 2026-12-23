@@ -1,6 +1,7 @@
 package com.haruzakinatari.floatdeck.ui
 
 import android.widget.Toast
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -51,6 +52,9 @@ import com.haruzakinatari.floatdeck.R
 import com.haruzakinatari.floatdeck.data.BackupFiles
 import com.haruzakinatari.floatdeck.data.BrowserStore
 import com.haruzakinatari.floatdeck.data.UserBackup
+import com.haruzakinatari.floatdeck.data.BubbleStyle
+import com.haruzakinatari.floatdeck.data.BubbleLongPress
+import com.haruzakinatari.floatdeck.data.MascotStyle
 import com.haruzakinatari.floatdeck.data.BubbleSize
 import com.haruzakinatari.floatdeck.data.DeckSettings
 import com.haruzakinatari.floatdeck.data.EngineChoice
@@ -231,6 +235,26 @@ fun SettingsScreen(deck: FloatDeckApp, onBack: () -> Unit, onOpenEngine: () -> U
 
         SectionTitle(stringResource(R.string.section_bubble))
         DeckCard {
+            Label(stringResource(R.string.bubble_appearance))
+            PillSelector(
+                options = BubbleStyle.entries,
+                selected = settings.bubbleStyle,
+                label = { stringResource(when (it) {
+                    BubbleStyle.CLASSIC -> R.string.bubble_style_classic
+                    BubbleStyle.CAT -> R.string.mascot_cat
+                    BubbleStyle.BUNNY -> R.string.mascot_bunny
+                }) },
+                onSelect = { style -> update { it.copy(bubbleStyle = style) } },
+            )
+            Divider()
+            Label(stringResource(R.string.bubble_hold), stringResource(R.string.bubble_hold_desc))
+            PillSelector(
+                options = BubbleLongPress.entries,
+                selected = settings.bubbleLongPress,
+                label = { stringResource(if (it == BubbleLongPress.NONE) R.string.bubble_hold_none else R.string.web_translate) },
+                onSelect = { action -> update { it.copy(bubbleLongPress = action) } },
+            )
+            Divider()
             Label(stringResource(R.string.bubble_size))
             PillSelector(
                 options = BubbleSize.entries,
@@ -268,6 +292,44 @@ fun SettingsScreen(deck: FloatDeckApp, onBack: () -> Unit, onOpenEngine: () -> U
                     modifier = Modifier.testTag("start-on-boot"),
                 )
             }
+        }
+
+        SectionTitle(stringResource(R.string.mascot_section))
+        DeckCard {
+            SettingSwitch(stringResource(R.string.mascot_enabled), stringResource(R.string.mascot_enabled_desc), settings.mascotEnabled) { enabled ->
+                if (enabled && !Settings.canDrawOverlays(context)) {
+                    context.openOverlaySettings()
+                } else {
+                    deck.settings.update { it.copy(mascotEnabled = enabled) }
+                    FloatingService.sync(context)
+                }
+            }
+            Divider()
+            Label(stringResource(R.string.mascot_appearance))
+            PillSelector(
+                options = MascotStyle.entries,
+                selected = settings.mascotStyle,
+                label = { stringResource(if (it == MascotStyle.CAT) R.string.mascot_cat else R.string.mascot_bunny) },
+                onSelect = { style -> update { it.copy(mascotStyle = style) } },
+            )
+            Divider()
+            Label(stringResource(R.string.mascot_size))
+            PillSelector(
+                options = BubbleSize.entries,
+                selected = settings.mascotSize,
+                label = { stringResource(when (it) {
+                    BubbleSize.SMALL -> R.string.size_small
+                    BubbleSize.MEDIUM -> R.string.size_medium
+                    BubbleSize.LARGE -> R.string.size_large
+                }) },
+                onSelect = { size -> update { it.copy(mascotSize = size) } },
+            )
+            Divider()
+            SettingSwitch(stringResource(R.string.mascot_walk), stringResource(R.string.mascot_walk_desc), settings.mascotWalk) { value ->
+                update { it.copy(mascotWalk = value) }
+            }
+            Divider()
+            Text(stringResource(R.string.mascot_translation_limit), style = MaterialTheme.typography.bodySmall, color = DeckColors.Muted)
         }
 
         SectionTitle(stringResource(R.string.backup_title))

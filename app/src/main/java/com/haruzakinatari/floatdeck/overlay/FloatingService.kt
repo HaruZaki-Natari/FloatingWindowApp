@@ -56,6 +56,7 @@ class FloatingService : Service() {
     private lateinit var windowManager: WindowManager
 
     private var bubble: BubbleController? = null
+    private var mascot: MascotController? = null
     private var panel: PanelController? = null
 
     /** Floating windows by [OverlayFrame.key], in z-order (last is on top). */
@@ -132,7 +133,7 @@ class FloatingService : Service() {
             ACTION_WEB -> intent.getStringExtra(EXTRA_URL)?.let { openWebWindow(it) }
             ACTION_SHOW_PANEL -> showPanel()
             ACTION_STOP -> {
-                floatDeck.settings.update { it.copy(bubbleEnabled = false) }
+                floatDeck.settings.update { it.copy(bubbleEnabled = false, mascotEnabled = false) }
                 panel?.remove()
                 closeAllWindows()
                 AppBubbles.cancelAll(this)
@@ -140,6 +141,7 @@ class FloatingService : Service() {
         }
         syncTheme()
         syncBubble()
+        syncMascot()
         stopIfIdle()
         return START_STICKY
     }
@@ -154,6 +156,7 @@ class FloatingService : Service() {
     /** Fits the bubble and windows to the screen. Does nothing while the screen keeps its shape. */
     private fun adaptToScreen() {
         bubble?.onScreenChanged()
+        mascot?.onScreenChanged()
         windows.values.forEach { it.onScreenChanged() }
     }
 
@@ -165,6 +168,8 @@ class FloatingService : Service() {
         windows.clear()
         bubble?.remove()
         bubble = null
+        mascot?.remove()
+        mascot = null
         if (floatDeck.shizuku.onServiceLost === serviceLost) floatDeck.shizuku.onServiceLost = null
         scope.cancel()
         super.onDestroy()
@@ -245,6 +250,7 @@ class FloatingService : Service() {
             windowManager,
             floatDeck.settings,
             onClick = ::togglePanel,
+            onTranslate = { openWebWindow(WebShortcut.TRANSLATE.url) },
             onDismiss = {
                 floatDeck.settings.update { it.copy(bubbleEnabled = false) }
                 handler.post {
@@ -253,6 +259,17 @@ class FloatingService : Service() {
                 }
             },
         ).also { it.show() }
+    }
+
+    private fun syncMascot() {
+        if (!floatDeck.settings.current.mascotEnabled) {
+            mascot?.remove()
+            mascot = null
+            return
+        }
+        val existing = mascot
+        if (existing != null) existing.applySettings()
+        else mascot = MascotController(overlayContext, windowManager, floatDeck.settings, ::togglePanel).also { it.show() }
     }
 
     private fun togglePanel() {
@@ -372,6 +389,7 @@ class FloatingService : Service() {
     private fun raiseChrome() {
         windows.values.forEach { it.raiseChip() }
         bubble?.raise()
+        mascot?.raise()
     }
 
     private fun closeAllWindows() {
@@ -379,7 +397,7 @@ class FloatingService : Service() {
     }
 
     private fun stopIfIdle() {
-        val idle = !floatDeck.settings.current.bubbleEnabled &&
+        val idle = !floatDeck.settings.current.bubbleEnabled && !floatDeck.settings.current.mascotEnabled &&
             windows.isEmpty() && panel == null && pendingOpens == 0
         if (idle) stopSelf(latestStartId)
     }
@@ -444,7 +462,7 @@ class FloatingService : Service() {
 
         /** Applies the current settings: shows, updates or removes the bubble. */
         fun sync(context: Context) {
-            if (!isRunning && !context.floatDeck.settings.current.bubbleEnabled) return
+            if (!isRunning && !context.floatDeck.settings.current.bubbleEnabled && !context.floatDeck.settings.current.mascotEnabled) return
             start(context, Intent(context, FloatingService::class.java).setAction(ACTION_SYNC))
         }
 

@@ -94,11 +94,29 @@
     <string name="bubble_size">Bubble size</string>
     <string name="size_small">Small</string>
     <string name="bubble_opacity">Idle opacity</string>
-    <string name="start_on_boot">Start bubble after reboot</string>
+    <string name="start_on_boot">Start bubble and companion after reboot</string>
     <string name="section_about">About</string>
     <string name="about_version">Version</string>
     <string name="about_source">Source code and releases</string>
     <string name="about_licenses">Plus Jakarta Sans (OFL) · Shizuku API (Apache 2.0) · AndroidX (Apache 2.0)</string>
+
+    <!-- Floating companion -->
+    <string name="bubble_appearance">Bubble appearance</string>
+    <string name="bubble_style_classic">Classic</string>
+    <string name="bubble_hold">Press and hold</string>
+    <string name="bubble_hold_desc">Optional shortcut to the Translate website.</string>
+    <string name="bubble_hold_none">None</string>
+    <string name="mascot_section">Floating companion</string>
+    <string name="mascot_enabled">Show companion</string>
+    <string name="mascot_enabled_desc">A separate character over other apps. Tap for quick launch; drag to move.</string>
+    <string name="mascot_appearance">Character</string>
+    <string name="mascot_cat">Cat</string>
+    <string name="mascot_bunny">Bunny</string>
+    <string name="mascot_size">Companion size</string>
+    <string name="mascot_walk">Walk on screen</string>
+    <string name="mascot_walk_desc">Walks horizontally; paused when motion is reduced or the screen is off.</string>
+    <string name="mascot_description">FloatDeck companion. Tap to open quick launch; drag to move.</string>
+    <string name="mascot_translation_limit">The companion is not an AI and cannot read or translate other apps or games. The Translate shortcut opens a third-party website.</string>
 
     <!-- Backup -->
     <string name="backup_title">Backup and restore</string>

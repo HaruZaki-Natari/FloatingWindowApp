@@ -13,7 +13,8 @@ top of the screen, from a bubble that is always within reach.
 - **FloatDeck Browser:** save pages, find text, adjust text size, share links, choose a search provider and optionally block requests to a small built-in list of advertising domains. The browser uses Android System WebView.
 - Manage FloatDeck-owned windows from the bubble: restore individual windows, minimize or restore all, and close all with confirmation. Shizuku app windows can remember their positions on this device.
 - **App windows:** your installed apps in floating windows, with one of the engines below.
-- A floating bubble with a quick launch panel: web shortcuts, search, pinned apps.
+- A floating bubble with a quick launch panel: web shortcuts, search, pinned apps. Choose a classic, cat or bunny bubble, and optionally use a long press for the Translate website.
+- An optional separate floating cat or bunny companion with adjustable size and horizontal walking. Tap it for quick launch, or drag it around. Reduce motion or turn walking off to keep it still.
 - Thirteen themes, including Galaxy, Moonlight, Aurora, Starfall, Eclipse and Cloud, with an optional celestial background.
 - Reduce motion and choose whether web windows remember their size and position.
 - A Quick Settings tile, and an option to bring the bubble back after a reboot.
@@ -33,6 +34,8 @@ top of the screen, from a bubble that is always within reach.
 3. Turn on the floating bubble.
 
 ## Limitations
+
+- The companion is a decorative launcher, not an AI assistant. It does not read the screen, recognize game text, or translate other apps. The Translate shortcut opens a third-party website and only translates content you provide there.
 
 - The optional ad blocker uses a small bundled host list, not a complete filter engine. It may miss ads or block useful content. It does not apply to other apps. Turn it off and reload if a site breaks.
 
@@ -101,6 +104,8 @@ FloatDeck เปิดเว็บและแอปในหน้าต่า�
      Wireless debugging (Android 11 ขึ้นไป) หรือ `adb` จากคอมพิวเตอร์ ถ้าเครื่องไม่ได้ root ต้องเริ่มใหม่หลังรีบูต
    - **Android bubbles:** ใช้บับเบิลของ Android (Android 11 ขึ้นไป) ไม่ต้องลงแอปเสริม แต่ Android เป็นคนกำหนดขนาดและตำแหน่ง
    - **System pop-up view:** หน้าต่าง freeform ของเครื่อง บางรุ่นต้องเปิด *Freeform windows* ใน Developer options แล้วรีบูต
+
+**เพื่อนลอย:** เปิดรูปแมวหรือกระต่ายแยกจาก bubble ได้ใน Settings แตะเพื่อเปิดแผงทางลัดหรือลากย้ายได้ ตัวละครยังไม่ใช่ AI และยังอ่านหรือแปลข้อความในเกมไม่ได้
 
 **ธีม:** มี 13 แบบ รวม Galaxy, Moonlight, Aurora, Starfall, Eclipse และ Cloud พร้อมตัวเลือกพื้นหลังดวงดาว ลดภาพเคลื่อนไหว และจำขนาดหน้าต่างเว็บ
 
