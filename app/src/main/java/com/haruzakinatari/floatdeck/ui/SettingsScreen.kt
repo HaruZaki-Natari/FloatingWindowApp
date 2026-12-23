@@ -179,6 +179,10 @@ fun SettingsScreen(deck: FloatDeckApp, onBack: () -> Unit, onOpenEngine: () -> U
                 update { it.copy(rememberWebBounds = value) }
             }
             Divider()
+            SettingSwitch(stringResource(R.string.remember_app_bounds), stringResource(R.string.remember_app_bounds_desc), settings.rememberAppBounds) { value ->
+                update { it.copy(rememberAppBounds = value) }
+            }
+            Divider()
             Label(stringResource(R.string.window_size))
             PillSelector(
                 options = WindowSize.entries,
@@ -220,6 +224,9 @@ fun SettingsScreen(deck: FloatDeckApp, onBack: () -> Unit, onOpenEngine: () -> U
             Divider()
             SettingSwitch(stringResource(R.string.browser_record_history), stringResource(R.string.browser_record_history_desc),
                 settings.recordBrowserHistory) { value -> update { it.copy(recordBrowserHistory = value) } }
+            Divider()
+            SettingSwitch(stringResource(R.string.browser_block_ads), stringResource(R.string.browser_block_ads_desc),
+                settings.blockAds) { value -> update { it.copy(blockAds = value) } }
         }
 
         SectionTitle(stringResource(R.string.section_bubble))

@@ -10,6 +10,8 @@ import android.graphics.Paint
 import android.net.Uri
 import android.os.Build
 import android.text.InputType
+import android.text.Editable
+import android.text.TextWatcher
 import android.util.Log
 import android.util.TypedValue
 import android.view.ContextThemeWrapper
@@ -30,6 +32,7 @@ import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -47,11 +50,13 @@ import androidx.webkit.WebViewFeature
 import com.haruzakinatari.floatdeck.R
 import com.haruzakinatari.floatdeck.floatDeck
 import com.haruzakinatari.floatdeck.data.BrowserStore
+import com.haruzakinatari.floatdeck.data.AdBlocker
 import com.haruzakinatari.floatdeck.data.WebAddress
 import com.haruzakinatari.floatdeck.data.WebShortcut
 import com.haruzakinatari.floatdeck.engine.Bounds
 import com.haruzakinatari.floatdeck.ui.theme.DeckColors
 import kotlin.math.abs
+import java.io.ByteArrayInputStream
 
 /**
  * A web page in a floating window. Needs nothing but "Display over other apps", and like any
@@ -89,6 +94,7 @@ internal class WebWindow(
     private var lastUrl = startUrl
     private val library = BrowserStore(context)
     private var browserPanel: View? = null
+    private var finding = false
     private var crashNotice: View? = null
     private var rendererRestarts = 0
 
@@ -468,6 +474,23 @@ internal class WebWindow(
             closeBrowserPanel()
             sharePage(currentUrl)
         }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(6) })
+        content.addView(action(context.getString(R.string.browser_find)) {
+            closeBrowserPanel()
+            showFindBar()
+        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(6) })
+        content.addView(action(context.getString(R.string.browser_open_external)) {
+            closeBrowserPanel()
+            openOutside(currentUrl)
+        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = context.dp(6) })
+        heading(context.getString(R.string.browser_text_size))
+        val sizes = LinearLayout(context)
+        listOf(75, 100, 125).forEach { size ->
+            sizes.addView(action("$size%") {
+                web?.settings?.textZoom = size
+                closeBrowserPanel()
+            }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = context.dp(4) })
+        }
+        content.addView(sizes)
         heading(context.getString(R.string.browser_bookmarks))
         val bookmarks = library.bookmarks()
         if (bookmarks.isEmpty()) heading(context.getString(R.string.browser_no_bookmarks))
@@ -493,8 +516,48 @@ internal class WebWindow(
     }
 
     private fun closeBrowserPanel() {
+        if (finding) {
+            web?.clearMatches()
+            hideKeyboard()
+            finding = false
+        }
         browserPanel?.let(pages::removeView)
         browserPanel = null
+    }
+
+    private fun showFindBar() {
+        val palette = DeckColors.palette
+        val bar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(context.dp(4), 0, context.dp(4), 0)
+            setBackgroundColor(palette.surfaceHigh.toArgb())
+        }
+        val query = EditText(context).apply {
+            isSingleLine = true
+            hint = context.getString(R.string.browser_find_hint)
+            setTextColor(palette.onSurface.toArgb())
+            setHintTextColor(palette.muted.toArgb())
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            contentDescription = hint
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    if (s.isNullOrEmpty()) web?.clearMatches() else web?.findAllAsync(s.toString())
+                }
+                override fun afterTextChanged(s: Editable?) = Unit
+            })
+        }
+        bar.addView(query, LinearLayout.LayoutParams(0, context.dp(42), 1f))
+        bar.addView(button(R.drawable.ic_back, R.string.browser_find_previous, 32) { web?.findNext(false) })
+        bar.addView(button(R.drawable.ic_forward, R.string.browser_find_next, 32) { web?.findNext(true) })
+        bar.addView(button(R.drawable.ic_close, R.string.action_close, 32) { closeBrowserPanel() })
+        finding = true
+        browserPanel = bar
+        pages.addView(bar, FrameLayout.LayoutParams(MATCH, context.dp(42), Gravity.TOP))
+        setFocusable(true)
+        query.requestFocus()
+        query.postDelayed({ if (!closed && finding) inputMethods().showSoftInput(query, InputMethodManager.SHOW_IMPLICIT) }, 100)
     }
 
     private fun sharePage(url: String) {
@@ -513,8 +576,25 @@ internal class WebWindow(
     }
 
     private val client = object : WebViewClient() {
+        // WebView invokes this off the UI thread. It uses only the immutable settings snapshot and
+        // a bundled list; no network lookup or UI operation is performed here.
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+            if (!context.floatDeck.settings.current.blockAds || !AdBlocker.blocks(request.url.host)) return null
+            val mainPage = request.isForMainFrame
+            val body = if (mainPage) "<!doctype html><title>Blocked</title><p>FloatDeck blocked this advertising domain. You can turn ad blocking off in Settings.</p>" else ""
+            return WebResourceResponse(
+                if (mainPage) "text/html" else "text/plain", "UTF-8",
+                if (mainPage) 200 else 204, if (mainPage) "OK" else "No Content",
+                mapOf("Cache-Control" to "no-store"), ByteArrayInputStream(body.toByteArray(Charsets.UTF_8)),
+            )
+        }
+
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val url = request.url.toString()
+            if (request.isForMainFrame && context.floatDeck.settings.current.blockAds && AdBlocker.blocks(request.url.host)) {
+                Toast.makeText(context, R.string.browser_ad_blocked, Toast.LENGTH_SHORT).show()
+                return true
+            }
             return when (request.url.scheme?.lowercase()) {
                 "https", "about", "data", "blob" -> false
                 "http" -> {

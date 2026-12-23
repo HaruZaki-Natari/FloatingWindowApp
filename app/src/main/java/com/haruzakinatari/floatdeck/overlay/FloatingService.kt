@@ -31,6 +31,7 @@ import com.haruzakinatari.floatdeck.engine.AppBubbles
 import com.haruzakinatari.floatdeck.engine.WindowGeometry
 import com.haruzakinatari.floatdeck.shell.RootTask
 import com.haruzakinatari.floatdeck.ui.theme.DeckColors
+import com.haruzakinatari.floatdeck.ui.OpenWindow
 import com.haruzakinatari.floatdeck.floatDeck
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -99,6 +100,9 @@ class FloatingService : Service() {
 
         override fun onBoundsChosen(window: OverlayFrame, bounds: Bounds) {
             if (window is WebWindow && floatDeck.settings.current.rememberWebBounds) floatDeck.settings.webBounds = bounds
+            if (window is FloatingWindow && floatDeck.settings.current.rememberAppBounds) {
+                floatDeck.settings.saveAppWindowBounds(window.key, bounds)
+            }
         }
     }
 
@@ -258,10 +262,18 @@ class FloatingService : Service() {
 
     private fun showPanel() {
         if (panel != null) return
-        panel = PanelController(overlayContext, windowManager, floatDeck) {
-            panel = null
-            handler.post(::stopIfIdle)
-        }.also { it.show() }
+        panel = PanelController(
+            overlayContext, windowManager, floatDeck,
+            openWindows = windows.values.map { OpenWindow(it.key, it.displayName, it.minimized) },
+            onOpenWindow = { key -> windows[key]?.let { it.restore(); it.bringToFront() } },
+            onMinimizeAll = { windows.values.toList().forEach { it.minimize() } },
+            onRestoreAll = { windows.values.toList().forEach { it.restore() } },
+            onCloseAll = ::closeAllWindows,
+            onClosed = {
+                panel = null
+                handler.post(::stopIfIdle)
+            },
+        ).also { it.show() }
     }
 
     private fun openFloatingWindow(key: String) {
@@ -284,14 +296,24 @@ class FloatingService : Service() {
             }
             val settings = floatDeck.settings.current
             val screen = windowManager.screenInfo(overlayContext)
-            val bounds = WindowGeometry.defaultBounds(
-                screenWidth = screen.width,
-                screenHeight = screen.height,
-                widthFraction = settings.windowSize.widthFraction,
-                index = windows.size,
-                topInset = screen.topInset,
-                cascadeStep = overlayContext.dp(26),
-            )
+            val saved = if (settings.rememberAppBounds) floatDeck.settings.appWindowBounds(app.packageName) else null
+            val bounds = if (saved == null) {
+                WindowGeometry.defaultBounds(
+                    screenWidth = screen.width,
+                    screenHeight = screen.height,
+                    widthFraction = settings.windowSize.widthFraction,
+                    index = windows.size,
+                    topInset = screen.topInset,
+                    cascadeStep = overlayContext.dp(26),
+                )
+            } else {
+                val (width, height) = WindowGeometry.clampSize(
+                    saved.width, saved.height, screen.width, screen.height,
+                    overlayContext.dp(200), overlayContext.dp(260), screen.topInset,
+                )
+                WindowGeometry.fitOnScreen(saved.copy(width = width, height = height),
+                    screen.width, screen.height - screen.bottomInset, screen.topInset)
+            }
             val window = FloatingWindow(
                 overlayContext,
                 windowManager,

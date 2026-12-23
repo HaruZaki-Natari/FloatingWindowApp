@@ -109,6 +109,7 @@ internal abstract class OverlayFrame(
     val bounds: Bounds get() = Bounds(params.x + shadow, params.y + shadow, cardWidth, cardHeight)
 
     protected abstract val label: String
+    val displayName: String get() = label
     protected abstract val icon: Bitmap
 
     /** What goes under the title bar, initially [width] by [height] pixels. */

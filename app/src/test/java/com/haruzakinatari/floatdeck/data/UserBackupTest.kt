@@ -23,6 +23,16 @@ class UserBackupTest {
     }
 
     @Test
+    fun oldBackupsWithoutNewOptionsCanStillBeRestored() {
+        val json = JSONObject(UserBackup.encode(DeckSettings(), emptyList()))
+        json.getJSONObject("settings").remove("blockAds")
+        json.getJSONObject("settings").remove("rememberAppBounds")
+        val restored = UserBackup.decode(json.toString(), DeckSettings(blockAds = false, rememberAppBounds = false))
+        assertFalse(restored.settings.blockAds)
+        assertFalse(restored.settings.rememberAppBounds)
+    }
+
+    @Test
     fun rejectsUnsupportedVersionsAndInvalidUrls() {
         val json = JSONObject(UserBackup.encode(DeckSettings(), listOf(page)))
         json.put("version", 99)

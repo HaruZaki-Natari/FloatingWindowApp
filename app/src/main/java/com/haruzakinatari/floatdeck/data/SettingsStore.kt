@@ -6,6 +6,7 @@ import androidx.compose.runtime.Immutable
 import androidx.core.content.edit
 import com.haruzakinatari.floatdeck.engine.Bounds
 import com.haruzakinatari.floatdeck.ui.theme.DeckThemeId
+import org.json.JSONObject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,8 +31,10 @@ data class DeckSettings(
     val celestialBackground: Boolean = true,
     val reducedMotion: Boolean = false,
     val rememberWebBounds: Boolean = true,
+    val rememberAppBounds: Boolean = true,
     val searchProvider: SearchProvider = SearchProvider.GOOGLE,
     val recordBrowserHistory: Boolean = true,
+    val blockAds: Boolean = true,
 )
 
 /** Where the bubble was left: which edge, and how far down the screen (0..1). */
@@ -41,6 +44,23 @@ class SettingsStore(context: Context) {
 
     private val prefs: SharedPreferences =
         context.getSharedPreferences("floatdeck", Context.MODE_PRIVATE)
+
+    // Screen-specific geometry stays local to this device and is not part of portable backups.
+    private val appBounds = context.getSharedPreferences("app_window_bounds", Context.MODE_PRIVATE)
+
+    fun appWindowBounds(key: String): Bounds? = runCatching {
+        val json = JSONObject(appBounds.getString(key, null) ?: return null)
+        val width = json.getInt("width")
+        val height = json.getInt("height")
+        if (width <= 0 || height <= 0) return null
+        Bounds(json.getInt("x"), json.getInt("y"), width, height)
+    }.getOrNull()
+
+    fun saveAppWindowBounds(key: String, bounds: Bounds) {
+        val json = JSONObject().put("x", bounds.x).put("y", bounds.y)
+            .put("width", bounds.width).put("height", bounds.height)
+        appBounds.edit { putString(key, json.toString()) }
+    }
 
     private val _state = MutableStateFlow(load())
     val state: StateFlow<DeckSettings> = _state.asStateFlow()
@@ -102,8 +122,10 @@ class SettingsStore(context: Context) {
             celestialBackground = prefs.getBoolean("celestial_background", defaults.celestialBackground),
             reducedMotion = prefs.getBoolean("reduced_motion", defaults.reducedMotion),
             rememberWebBounds = prefs.getBoolean("remember_web_bounds", defaults.rememberWebBounds),
+            rememberAppBounds = prefs.getBoolean("remember_app_bounds", defaults.rememberAppBounds),
             searchProvider = prefs.enum("search_provider", defaults.searchProvider),
             recordBrowserHistory = prefs.getBoolean("record_browser_history", defaults.recordBrowserHistory),
+            blockAds = prefs.getBoolean("block_ads", defaults.blockAds),
         )
     }
 
@@ -120,8 +142,10 @@ class SettingsStore(context: Context) {
         putBoolean("celestial_background", s.celestialBackground)
         putBoolean("reduced_motion", s.reducedMotion)
         putBoolean("remember_web_bounds", s.rememberWebBounds)
+        putBoolean("remember_app_bounds", s.rememberAppBounds)
         putString("search_provider", s.searchProvider.name)
         putBoolean("record_browser_history", s.recordBrowserHistory)
+        putBoolean("block_ads", s.blockAds)
     }
 
     private inline fun <reified T : Enum<T>> SharedPreferences.enum(key: String, fallback: T): T =

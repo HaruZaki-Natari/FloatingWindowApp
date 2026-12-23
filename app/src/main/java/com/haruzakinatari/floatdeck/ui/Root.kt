@@ -70,7 +70,7 @@ fun FloatDeckRoot(deck: FloatDeckApp) {
                     ),
                 )
                 if (settings.celestialBackground && settings.theme in setOf(
-                        DeckThemeId.GALAXY, DeckThemeId.MOONLIGHT, DeckThemeId.NEBULA,
+                        DeckThemeId.GALAXY, DeckThemeId.MOONLIGHT, DeckThemeId.NEBULA, DeckThemeId.STARFALL, DeckThemeId.ECLIPSE,
                     )
                 ) {
                     // Deterministic, static stars avoid a permanent animation and battery cost.

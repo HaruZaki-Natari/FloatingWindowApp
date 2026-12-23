@@ -25,8 +25,10 @@ object UserBackup {
             .put("celestialBackground", settings.celestialBackground)
             .put("reducedMotion", settings.reducedMotion)
             .put("rememberWebBounds", settings.rememberWebBounds)
+            .put("rememberAppBounds", settings.rememberAppBounds)
             .put("searchProvider", settings.searchProvider.name)
             .put("recordBrowserHistory", settings.recordBrowserHistory)
+            .put("blockAds", settings.blockAds)
         val pages = JSONArray()
         bookmarks.forEach { pages.put(JSONObject().put("url", it.url).put("title", it.title)) }
         return JSONObject().put("format", "FloatDeck backup").put("version", VERSION)
@@ -63,8 +65,10 @@ object UserBackup {
             celestialBackground = s.getBoolean("celestialBackground"),
             reducedMotion = s.getBoolean("reducedMotion"),
             rememberWebBounds = s.getBoolean("rememberWebBounds"),
+            rememberAppBounds = s.optBoolean("rememberAppBounds", current.rememberAppBounds),
             searchProvider = SearchProvider.valueOf(s.getString("searchProvider")),
             recordBrowserHistory = s.getBoolean("recordBrowserHistory"),
+            blockAds = s.optBoolean("blockAds", current.blockAds),
         )
         val entries = root.getJSONArray("bookmarks")
         require(entries.length() <= 200)

@@ -10,10 +10,11 @@ top of the screen, from a bubble that is always within reach.
 
 - **Web windows:** YouTube, Google, Facebook, Translate or any address in a window you drag anywhere
   and resize from the corner, over any app. They need no setup beyond *Display over other apps*.
-- **FloatDeck Browser:** save pages, revisit or clear recent history, share links, and choose Google, DuckDuckGo or Brave for searches. The browser uses Android System WebView.
+- **FloatDeck Browser:** save pages, find text, adjust text size, share links, choose a search provider and optionally block requests to a small built-in list of advertising domains. The browser uses Android System WebView.
+- Manage FloatDeck-owned windows from the bubble: restore individual windows, minimize or restore all, and close all with confirmation. Shizuku app windows can remember their positions on this device.
 - **App windows:** your installed apps in floating windows, with one of the engines below.
 - A floating bubble with a quick launch panel: web shortcuts, search, pinned apps.
-- Ten themes, including Galaxy, Moonlight and Aurora, with an optional celestial background.
+- Thirteen themes, including Galaxy, Moonlight, Aurora, Starfall, Eclipse and Cloud, with an optional celestial background.
 - Reduce motion and choose whether web windows remember their size and position.
 - A Quick Settings tile, and an option to bring the bubble back after a reboot.
 
@@ -32,6 +33,8 @@ top of the screen, from a bubble that is always within reach.
 3. Turn on the floating bubble.
 
 ## Limitations
+
+- The optional ad blocker uses a small bundled host list, not a complete filter engine. It may miss ads or block useful content. It does not apply to other apps. Turn it off and reload if a site breaks.
 
 - Minimized FloatDeck windows remain open while its foreground service is running. Android and other apps control background execution and may pause or stop content; windows are not restored after a force stop or process death.
 - **Web windows show websites, not installed apps.** Google may refuse to sign you in inside them.
@@ -99,7 +102,7 @@ FloatDeck เปิดเว็บและแอปในหน้าต่า�
    - **Android bubbles:** ใช้บับเบิลของ Android (Android 11 ขึ้นไป) ไม่ต้องลงแอปเสริม แต่ Android เป็นคนกำหนดขนาดและตำแหน่ง
    - **System pop-up view:** หน้าต่าง freeform ของเครื่อง บางรุ่นต้องเปิด *Freeform windows* ใน Developer options แล้วรีบูต
 
-**ธีม:** มี 10 แบบ รวม Galaxy, Moonlight และ Aurora พร้อมตัวเลือกพื้นหลังดวงดาว ลดภาพเคลื่อนไหว และจำขนาดหน้าต่างเว็บ
+**ธีม:** มี 13 แบบ รวม Galaxy, Moonlight, Aurora, Starfall, Eclipse และ Cloud พร้อมตัวเลือกพื้นหลังดวงดาว ลดภาพเคลื่อนไหว และจำขนาดหน้าต่างเว็บ
 
 หน้าต่างที่ย่อไว้ยังเปิดอยู่ระหว่างที่ foreground service ทำงาน แต่ Android หรือแอปอื่นอาจพักหรือหยุดการทำงานเบื้องหลัง และหน้าต่างจะไม่กลับมาเองหลังบังคับหยุดหรือโปรเซสถูกปิด
 

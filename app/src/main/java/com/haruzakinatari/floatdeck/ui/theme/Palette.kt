@@ -36,6 +36,9 @@ enum class DeckThemeId(@param:StringRes val label: Int) {
     GALAXY(R.string.theme_galaxy),
     MOONLIGHT(R.string.theme_moonlight),
     AURORA(R.string.theme_aurora),
+    STARFALL(R.string.theme_starfall),
+    ECLIPSE(R.string.theme_eclipse),
+    CLOUD(R.string.theme_cloud),
     ;
 
     val palette: DeckPalette
@@ -90,6 +93,23 @@ enum class DeckThemeId(@param:StringRes val label: Int) {
                 background = 0xFF061415, surface = 0xFF102526, surfaceHigh = 0xFF1A3738, titleBar = 0xFF142E30,
                 primary = 0xFF73E2C1, accent = 0xFFA6ACFF, onSurface = 0xFFE8FFF7, muted = 0xFF9ABEB4,
                 brand = listOf(0xFF087F8C, 0xFF32AB83, 0xFF6D63C8),
+            )
+            STARFALL -> dark(
+                background = 0xFF0A1029, surface = 0xFF151D3A, surfaceHigh = 0xFF222B4C, titleBar = 0xFF1A2444,
+                primary = 0xFF92ADFF, accent = 0xFFFFC6EB, onSurface = 0xFFF2F4FF, muted = 0xFFABB8D7,
+                brand = listOf(0xFF4762C4, 0xFF8958C9, 0xFFE77AAF),
+            )
+            ECLIPSE -> dark(
+                background = 0xFF120A0D, surface = 0xFF211419, surfaceHigh = 0xFF332027, titleBar = 0xFF291920,
+                primary = 0xFFF4A16E, accent = 0xFFFFD5A6, onSurface = 0xFFFFF0E8, muted = 0xFFC8A7A2,
+                brand = listOf(0xFF922F40, 0xFFCE5F41, 0xFFE99C56),
+            )
+            CLOUD -> DeckPalette(
+                isLight = true, background = Color(0xFFF1F6FA), surface = Color(0xFFFFFFFF),
+                surfaceHigh = Color(0xFFE3EEF5), titleBar = Color(0xFFFFFFFF), outline = Color(0x1F102535),
+                primary = Color(0xFF386C91), accent = Color(0xFF367E83), success = Color(0xFF15803D),
+                warning = Color(0xFF9A510B), onSurface = Color(0xFF172A38), muted = Color(0xFF526B7D),
+                brand = listOf(Color(0xFF486FB5), Color(0xFF568CA7), Color(0xFF5C9F9D)),
             )
             DAYLIGHT -> DeckPalette(
                 isLight = true,

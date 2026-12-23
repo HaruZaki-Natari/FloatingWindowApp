@@ -117,6 +117,15 @@
     <string name="browser_search_provider_desc">Searches are sent to the selected provider.</string>
     <string name="browser_record_history">Save browsing history</string>
     <string name="browser_record_history_desc">Turning this off does not delete existing history or stop websites storing data.</string>
+    <string name="browser_block_ads">Block known advertising domains</string>
+    <string name="browser_block_ads_desc">Uses a small built-in list in FloatDeck web windows. Some ads may remain and some sites may break. Reload after changing this.</string>
+    <string name="browser_ad_blocked">Advertising link blocked</string>
+    <string name="browser_find">Find in page</string>
+    <string name="browser_find_hint">Find text</string>
+    <string name="browser_find_next">Next match</string>
+    <string name="browser_find_previous">Previous match</string>
+    <string name="browser_text_size">Text size for this window</string>
+    <string name="browser_open_external">Open in another browser</string>
     <string name="browser_menu">Browser menu</string>
     <string name="browser_library">FloatDeck Browser</string>
     <string name="browser_save_page">Save this page</string>
@@ -157,14 +166,25 @@
     <string name="theme_galaxy">Galaxy</string>
     <string name="theme_moonlight">Moonlight</string>
     <string name="theme_aurora">Aurora</string>
+    <string name="theme_starfall">Starfall</string>
+    <string name="theme_eclipse">Eclipse</string>
+    <string name="theme_cloud">Cloud</string>
     <string name="celestial_background">Celestial background</string>
     <string name="celestial_background_desc">Stars and moon in space-inspired themes</string>
     <string name="reduced_motion">Reduce motion</string>
     <string name="reduced_motion_desc">Shorten screen and floating-window animations</string>
+    <string name="remember_app_bounds">Remember app window positions</string>
+    <string name="remember_app_bounds_desc">For FloatDeck Shizuku windows on this device.</string>
     <string name="remember_web_bounds">Remember web window size and position</string>
     <string name="background_info">Minimized FloatDeck windows stay open while the service is running. Android or the other app may still pause or stop background activity; windows cannot be restored after a force stop or process death.</string>
 
     <!-- Overlay -->
+    <string name="panel_open_windows">Open FloatDeck windows</string>
+    <string name="panel_minimize_all">Minimize all</string>
+    <string name="panel_restore_all">Restore all</string>
+    <string name="panel_close_all">Close all windows</string>
+    <string name="panel_close_all_confirm">Close all FloatDeck windows? Unsaved page or app data may be lost.</string>
+    <string name="panel_minimized">Minimized</string>
     <string name="panel_title">Quick launch</string>
     <string name="panel_manage">Open FloatDeck</string>
     <string name="action_close">Close</string>
