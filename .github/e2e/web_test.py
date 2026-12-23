@@ -32,6 +32,7 @@ PAGE = """<!doctype html><meta name="viewport" content="width=device-width,initi
 <input class="row" style="top:120px" id="day" type="date">
 <button class="row" style="top:176px" id="ask">Ask me</button>
 <a class="row" style="top:232px;display:block;line-height:48px" href="/second.html">Next page</a>
+<input class="row" style="top:288px" id="upload" type="file" accept=".txt" aria-label="Upload test file">
 <script>
 const report = (what) => fetch('/log?' + encodeURIComponent(what), {cache: 'no-store'});
 onpageshow = () => report('page=1 width=' + innerWidth +
@@ -41,6 +42,10 @@ document.getElementById('name').oninput = (e) => report('name=' + e.target.value
 document.getElementById('fruit').onchange = (e) => report('fruit=' + e.target.value);
 document.getElementById('day').onclick = (e) => report('day=' + e.target.type);
 document.getElementById('ask').onclick = () => report('confirm=' + confirm('Proceed?'));
+document.getElementById('upload').onchange = (event) => {
+  const file = event.target.files[0];
+  if (file) file.text().then((text) => report('upload=' + text.trim()));
+};
 </script>"""
 SECOND = """<!doctype html><title>Second page</title><h1>Second</h1>
 <script>onpageshow = () => fetch('/log?page%3D2', {cache: 'no-store'});
@@ -143,6 +148,43 @@ def open_window():
     time.sleep(2)
     screenshot("window-over-home")
     record("it stays over the home screen", e2e.showing(WINDOW))
+
+
+@e2e.step("browser tabs and local upload")
+def tabs_and_upload():
+    new_tab = wait_node(desc="New tab", timeout=10)
+    if new_tab is None:
+        record("new tab control is available", False)
+    else:
+        tap_node(new_tab)
+        time.sleep(2)
+        first_tab = wait_node(desc="Test page", timeout=10)
+        record("new tab opens and the first tab remains", first_tab is not None)
+        if first_tab is not None:
+            tap_node(first_tab)
+            time.sleep(1)
+    shell("echo FloatDeck-upload > /sdcard/Download/floatdeck-upload.txt")
+    shell("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/floatdeck-upload.txt")
+    tap(*page_point(312))
+    time.sleep(2)
+    entry = wait_node(text="floatdeck-upload.txt", timeout=4)
+    if entry is None:
+        downloads = wait_node(text="Downloads", timeout=3)
+        if downloads is None:
+            roots = wait_node(desc="Show roots", timeout=3)
+            if roots is not None:
+                tap_node(roots)
+                downloads = wait_node(text="Downloads", timeout=5)
+        if downloads is not None:
+            tap_node(downloads)
+            entry = wait_node(text="floatdeck-upload.txt", timeout=10)
+    screenshot("file-picker")
+    if entry is not None:
+        tap_node(entry)
+    record("a selected document reaches the web page", bool(reported("upload=FloatDeck-upload", 20)),
+           "picker item found=" + str(entry is not None))
+    key("KEYCODE_HOME")
+    time.sleep(1)
 
 
 @e2e.step("move and resize")
@@ -339,7 +381,7 @@ def main():
     log(f"screen {e2e.SCREEN} density {e2e.DENSITY}")
     adb("logcat", "-c", check=False)
 
-    for run in (install, open_window, move_and_resize, keyboard, controls, back_and_focus,
+    for run in (install, open_window, tabs_and_upload, move_and_resize, keyboard, controls, back_and_focus,
                 minimize_maximize, youtube, themes, close):
         run()
 
