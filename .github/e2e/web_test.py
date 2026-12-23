@@ -93,7 +93,7 @@ def title_button(index, title=WINDOW):
 def page_point(y):
     """Screen position of the page's CSS point (middle, y)."""
     left, top, right, _ = card()
-    return (left + right) // 2, top + e2e.dp(44 + 42 + y)
+    return (left + right) // 2, top + e2e.dp(44 + 36 + 42 + y)
 
 
 def focused_window():

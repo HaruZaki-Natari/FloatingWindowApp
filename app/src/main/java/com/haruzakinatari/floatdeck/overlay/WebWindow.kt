@@ -42,6 +42,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.ScrollView
+import android.widget.HorizontalScrollView
 import android.widget.Toast
 import androidx.annotation.RequiresApi
 import androidx.compose.ui.graphics.toArgb
@@ -82,7 +83,11 @@ internal class WebWindow(
     override val icon: Bitmap get() = picture
 
     private val webContext = browserContext(context)
+    private data class Tab(val page: WebView, var url: String, var title: String, var loading: Boolean = false)
+    private val tabs = mutableListOf<Tab>()
     private var web: WebView? = null
+    private val tabStrip = LinearLayout(context)
+    private val tabScroll = HorizontalScrollView(context)
     private val toolbar = LinearLayout(context)
     private val address = EditText(context)
     private val progress = View(context)
@@ -170,12 +175,104 @@ internal class WebWindow(
     override fun createContent(width: Int, height: Int): View {
         val column = LinearLayout(context)
         column.orientation = LinearLayout.VERTICAL
+        column.addView(buildTabs(), LinearLayout.LayoutParams(MATCH, context.dp(36)))
         column.addView(buildToolbar(), LinearLayout.LayoutParams(MATCH, context.dp(40)))
         column.addView(progress, LinearLayout.LayoutParams(MATCH, context.dp(2)))
         column.addView(pages, LinearLayout.LayoutParams(MATCH, 0, 1f))
         progress.visibility = View.INVISIBLE
         addPage()
         return column
+    }
+
+    private fun buildTabs(): View {
+        tabStrip.orientation = LinearLayout.HORIZONTAL
+        tabStrip.gravity = Gravity.CENTER_VERTICAL
+        tabScroll.isHorizontalScrollBarEnabled = false
+        tabScroll.addView(tabStrip)
+        return tabScroll
+    }
+
+    private fun refreshTabs() {
+        tabStrip.removeAllViews()
+        val palette = DeckColors.palette
+        tabs.forEach { tab ->
+            val active = tab.page === web
+            val row = LinearLayout(context).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                background = roundRect((if (active) palette.surfaceHigh else palette.titleBar).toArgb(), context.dpF(10f))
+            }
+            val title = TextView(context).apply {
+                text = tab.title
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                setTextColor((if (active) palette.onSurface else palette.muted).toArgb())
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(context.dp(10), 0, context.dp(4), 0)
+                contentDescription = tab.title
+                setOnClickListener { selectTab(tab) }
+            }
+            row.addView(title, LinearLayout.LayoutParams(context.dp(90), MATCH))
+            row.addView(ImageView(context).apply {
+                setImageResource(R.drawable.ic_close)
+                setColorFilter(palette.muted.toArgb())
+                setPadding(context.dp(7), context.dp(7), context.dp(7), context.dp(7))
+                background = circleRipple()
+                contentDescription = context.getString(R.string.browser_close_tab)
+                setOnClickListener { closeTab(tab) }
+            }, LinearLayout.LayoutParams(context.dp(28), context.dp(28)))
+            tabStrip.addView(row, LinearLayout.LayoutParams(WRAP, context.dp(32)).apply { marginEnd = context.dp(3) })
+        }
+        val add = TextView(context).apply {
+            text = "+"
+            textSize = 22f
+            gravity = Gravity.CENTER
+            setTextColor(palette.primary.toArgb())
+            contentDescription = context.getString(R.string.browser_new_tab)
+            setOnClickListener {
+                if (tabs.size >= MAX_TABS) Toast.makeText(context, R.string.browser_tab_limit, Toast.LENGTH_SHORT).show()
+                else runCatching { addPage(WebShortcut.BROWSER.url) }
+                    .onFailure { Toast.makeText(context, R.string.toast_web_unavailable, Toast.LENGTH_LONG).show() }
+            }
+        }
+        tabStrip.addView(add, LinearLayout.LayoutParams(context.dp(36), context.dp(32)))
+    }
+
+    private fun selectTab(tab: Tab) {
+        if (tab !in tabs) return
+        if (fullscreen != null) leaveFullscreen()
+        closeBrowserPanel()
+        if (web != null && web !== tab.page) {
+            hideKeyboard()
+            address.clearFocus()
+        }
+        tabs.forEach { it.page.visibility = if (it === tab) View.VISIBLE else View.GONE }
+        web = tab.page
+        lastUrl = tab.url
+        loading = tab.loading
+        reload.setImageResource(if (loading) R.drawable.ic_close else R.drawable.ic_reload)
+        if (!address.isFocused) address.setText(if (tab.url == WebShortcut.BROWSER.url) "" else tab.url)
+        name = tab.title
+        setTitle(name)
+        progress.visibility = if (loading) View.VISIBLE else View.INVISIBLE
+        refreshTabs()
+    }
+
+    private fun closeTab(tab: Tab) {
+        if (tab !in tabs) return
+        val wasActive = tab.page === web
+        if (wasActive && fullscreen != null) leaveFullscreen()
+        val index = tabs.indexOf(tab)
+        tabs.remove(tab)
+        FilePickerBroker.release(context, tab.page)
+        pages.removeView(tab.page)
+        tab.page.stopLoading()
+        tab.page.destroy()
+        if (tabs.isEmpty()) {
+            web = null
+            lastUrl = WebShortcut.BROWSER.url
+            addPage(lastUrl)
+        } else if (wasActive) selectTab(tabs[index.coerceAtMost(tabs.lastIndex)])
+        else refreshTabs()
     }
 
     private fun buildToolbar(): View {
@@ -218,6 +315,8 @@ internal class WebWindow(
         super.restyle()
         val palette = DeckColors.palette
         toolbar.setBackgroundColor(palette.titleBar.toArgb())
+        tabScroll.setBackgroundColor(palette.titleBar.toArgb())
+        refreshTabs()
         address.background = roundRect(palette.surfaceHigh.toArgb(), context.dpF(15f))
         address.setTextColor(palette.onSurface.toArgb())
         address.setHintTextColor(palette.muted.toArgb())
@@ -232,7 +331,7 @@ internal class WebWindow(
         page.pivotX = 0f
         page.pivotY = 0f
         page.scaleX = width / page.layoutParams.width.coerceAtLeast(1).toFloat()
-        page.scaleY = (height - context.dp(42)) / page.layoutParams.height.coerceAtLeast(1).toFloat()
+        page.scaleY = (height - context.dp(78)) / page.layoutParams.height.coerceAtLeast(1).toFloat()
     }
 
     override fun commitContentSize(width: Int, height: Int) {
@@ -360,11 +459,13 @@ internal class WebWindow(
         fullscreen?.let(pages::removeView)
         fullscreen = null
         fullscreenCallback = null
-        web?.let {
-            pages.removeView(it)
-            it.stopLoading()
-            it.destroy()
+        tabs.toList().forEach {
+            FilePickerBroker.release(context, it.page)
+            pages.removeView(it.page)
+            it.page.stopLoading()
+            it.page.destroy()
         }
+        tabs.clear()
         web = null
         CookieManager.getInstance().flush()
     }
@@ -373,9 +474,10 @@ internal class WebWindow(
 
     // region page
 
-    private fun addPage() {
+    private fun addPage(url: String = lastUrl) {
         val page = WebView(webContext)
-        web = page
+        val tab = Tab(page, url, context.getString(R.string.browser_new_tab_title))
+        tabs.add(tab)
         page.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -395,7 +497,10 @@ internal class WebWindow(
             WebViewCompat.addDocumentStartJavaScript(page, PICKER_GUARD, setOf("*"))
         }
         pages.addView(page, 0, FrameLayout.LayoutParams(MATCH, MATCH))
-        page.loadUrl(lastUrl)
+        selectTab(tab)
+        if (url == WebShortcut.BROWSER.url) {
+            page.loadDataWithBaseURL(null, BROWSER_HOME, "text/html", "UTF-8", null)
+        } else page.loadUrl(url)
     }
 
     private fun navigate() {
@@ -620,38 +725,53 @@ internal class WebWindow(
         }
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
-            loading = true
-            reload.setImageResource(R.drawable.ic_close)
+            tabs.firstOrNull { it.page === view }?.loading = true
+            if (view === web) {
+                loading = true
+                reload.setImageResource(R.drawable.ic_close)
+            }
         }
 
         override fun onPageFinished(view: WebView, url: String) {
-            if (view === web && url == view.url && context.floatDeck.settings.current.recordBrowserHistory) {
+            tabs.firstOrNull { it.page === view }?.loading = false
+            if (url == view.url && context.floatDeck.settings.current.recordBrowserHistory) {
                 library.addHistory(url, view.title ?: url)
             }
-            loading = false
-            reload.setImageResource(R.drawable.ic_reload)
+            if (view === web) {
+                loading = false
+                reload.setImageResource(R.drawable.ic_reload)
+            }
             if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
                 view.evaluateJavascript(PICKER_GUARD, null)
             }
         }
 
         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
-            lastUrl = url
-            if (!address.isFocused) address.setText(url)
+            val tab = tabs.firstOrNull { it.page === view } ?: return
+            val shown = if (tab.url == WebShortcut.BROWSER.url && url.startsWith("data:")) WebShortcut.BROWSER.url else url
+            tab.url = shown
+            if (view === web) {
+                lastUrl = shown
+                if (!address.isFocused) address.setText(if (shown == WebShortcut.BROWSER.url) "" else shown)
+            }
         }
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-            // Without this the whole app would go down with the page.
-            if (web === view) {
-                pages.removeView(view)
-                view.destroy()
+            val tab = tabs.firstOrNull { it.page === view } ?: return true
+            val wasActive = view === web
+            tabs.remove(tab)
+            FilePickerBroker.release(context, view)
+            pages.removeView(view)
+            view.destroy()
+            if (wasActive) {
                 web = null
-                if (!closed && rendererRestarts++ == 0) {
-                    addPage()
-                } else if (!closed) {
+                lastUrl = tab.url
+                if (tabs.isNotEmpty()) selectTab(tabs.last())
+                else if (!closed) {
                     loading = false
                     reload.setImageResource(R.drawable.ic_reload)
                     progress.visibility = View.INVISIBLE
+                    refreshTabs()
                     val notice = TextView(context).apply {
                         setText(R.string.browser_page_crashed)
                         setTextColor(DeckColors.OnSurface.toArgb())
@@ -662,13 +782,14 @@ internal class WebWindow(
                     crashNotice = notice
                     pages.addView(notice, FrameLayout.LayoutParams(MATCH, MATCH))
                 }
-            }
+            } else refreshTabs()
             return true
         }
     }
 
     private val chrome = object : WebChromeClient() {
         override fun onProgressChanged(view: WebView, newProgress: Int) {
+            if (view !== web) return
             progress.visibility = if (newProgress < 100) View.VISIBLE else View.INVISIBLE
             progress.pivotX = 0f
             progress.scaleX = newProgress / 100f
@@ -676,12 +797,17 @@ internal class WebWindow(
 
         override fun onReceivedTitle(view: WebView, title: String?) {
             if (title.isNullOrBlank() || title.startsWith("http")) return
-            name = title
-            setTitle(title)
+            val tab = tabs.firstOrNull { it.page === view } ?: return
+            tab.title = title
+            if (view === web) {
+                name = title
+                setTitle(title)
+            }
+            refreshTabs()
         }
 
         override fun onReceivedIcon(view: WebView, favicon: Bitmap?) {
-            if (favicon == null || favicon.width < 32 || shortcut != null) return
+            if (view !== web || favicon == null || favicon.width < 32 || shortcut != null) return
             picture = favicon
             setIcon(favicon)
         }
@@ -691,6 +817,7 @@ internal class WebWindow(
             fullscreen = view
             fullscreenCallback = callback
             toolbar.visibility = View.GONE
+            tabScroll.visibility = View.GONE
             progress.visibility = View.GONE
             web?.visibility = View.INVISIBLE
             pages.addView(view, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -731,8 +858,14 @@ internal class WebWindow(
             filePathCallback: ValueCallback<Array<Uri>>,
             fileChooserParams: FileChooserParams,
         ): Boolean {
-            Toast.makeText(context.applicationContext, R.string.toast_web_no_upload, Toast.LENGTH_LONG).show()
-            filePathCallback.onReceiveValue(null)
+            if (webView !== web || closed) {
+                filePathCallback.onReceiveValue(null)
+                return true
+            }
+            FilePickerBroker.pick(context, webView, fileChooserParams.acceptTypes,
+                fileChooserParams.mode == FileChooserParams.MODE_OPEN_MULTIPLE) { files ->
+                filePathCallback.onReceiveValue(files?.toTypedArray())
+            }
             return true
         }
 
@@ -751,6 +884,7 @@ internal class WebWindow(
         pages.removeView(view)
         web?.visibility = View.VISIBLE
         toolbar.visibility = View.VISIBLE
+        tabScroll.visibility = View.VISIBLE
         fullscreenCallback?.onCustomViewHidden()
         fullscreenCallback = null
     }

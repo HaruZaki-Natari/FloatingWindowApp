@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
@@ -131,10 +132,12 @@ class FloatingService : Service() {
         when (intent?.action) {
             ACTION_OPEN -> intent.getStringExtra(EXTRA_APP)?.let { openFloatingWindow(it) }
             ACTION_WEB -> intent.getStringExtra(EXTRA_URL)?.let { openWebWindow(it) }
+            ACTION_MEDIA_PICK -> pickMedia()
             ACTION_SHOW_PANEL -> showPanel()
             ACTION_STOP -> {
                 floatDeck.settings.update { it.copy(bubbleEnabled = false, mascotEnabled = false) }
                 panel?.remove()
+                mediaPickerOwner?.let { FilePickerBroker.release(overlayContext, it) }
                 closeAllWindows()
                 AppBubbles.cancelAll(this)
             }
@@ -163,6 +166,7 @@ class FloatingService : Service() {
     override fun onDestroy() {
         isRunning = false
         handler.removeCallbacksAndMessages(null)
+        mediaPickerOwner?.let { FilePickerBroker.release(overlayContext, it) }
         panel?.remove()
         windows.values.toList().forEach { it.dispose() }
         windows.clear()
@@ -182,10 +186,58 @@ class FloatingService : Service() {
         bubble?.restyle()
     }
 
+    private var mediaSequence = 0
+    private var mediaPickerOwner: Any? = null
+
+    private fun pickMedia() {
+        if (windows.size >= MAX_WINDOWS) {
+            Toast.makeText(this, R.string.toast_max_windows, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val owner = Any()
+        pendingOpens++
+        mediaPickerOwner?.let { FilePickerBroker.release(overlayContext, it) }
+        mediaPickerOwner = owner
+        FilePickerBroker.pick(overlayContext, owner, arrayOf("image/*", "video/*"), false) { files ->
+            pendingOpens--
+            if (mediaPickerOwner === owner) mediaPickerOwner = null
+            val uri = files?.firstOrNull()
+            if (uri != null && windows.size < MAX_WINDOWS) openMedia(uri, owner)
+            else {
+                FilePickerBroker.release(overlayContext, owner)
+                if (uri != null) Toast.makeText(this, R.string.toast_max_windows, Toast.LENGTH_SHORT).show()
+            }
+            stopIfIdle()
+        }
+    }
+
+    private fun openMedia(uri: Uri, owner: Any) {
+        val mime = runCatching { contentResolver.getType(uri) }.getOrNull().orEmpty()
+        if (!mime.startsWith("image/") && !mime.startsWith("video/")) {
+            FilePickerBroker.release(overlayContext, owner)
+            Toast.makeText(this, R.string.media_error, Toast.LENGTH_LONG).show()
+            return
+        }
+        val key = "media:${++mediaSequence}"
+        val window = MediaWindow(overlayContext, windowManager, key, webWindowBounds(), windowHost,
+            uri, mime.startsWith("video/"), owner, scope)
+        windows[key] = window
+        try {
+            window.show()
+            raiseChrome()
+        } catch (e: Exception) {
+            windows.remove(key)
+            window.dispose()
+            Log.w("FloatDeck", "Could not open selected media", e)
+            Toast.makeText(this, R.string.media_error, Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun openWebWindow(url: String) {
         val site = WebAddress.siteOf(url)
-        val key = "web:$site"
-        val shortcut = WebShortcut.forSite(site)
+        val isBrowser = url == WebShortcut.BROWSER.url
+        val key = if (isBrowser) "browser" else "web:$site"
+        val shortcut = if (isBrowser) WebShortcut.BROWSER else WebShortcut.forSite(site)
         (windows[key] as? WebWindow)?.let { existing ->
             existing.restore()
             existing.bringToFront()
@@ -449,6 +501,7 @@ class FloatingService : Service() {
         private const val ACTION_SHOW_PANEL = "com.haruzakinatari.floatdeck.action.SHOW_PANEL"
         private const val ACTION_STOP = "com.haruzakinatari.floatdeck.action.STOP"
         private const val ACTION_WEB = "com.haruzakinatari.floatdeck.action.WEB"
+        private const val ACTION_MEDIA_PICK = "com.haruzakinatari.floatdeck.action.MEDIA_PICK"
         private const val EXTRA_APP = "app"
         private const val EXTRA_URL = "url"
         private const val NOTIFICATION_ID = 1
@@ -472,7 +525,8 @@ class FloatingService : Service() {
 
         /** Opens [url] in a web window; needs only "Display over other apps". */
         fun openWeb(context: Context, url: String) {
-            start(context, Intent(context, FloatingService::class.java).setAction(ACTION_WEB).putExtra(EXTRA_URL, url))
+            val action = if (url == WebShortcut.MEDIA.url) ACTION_MEDIA_PICK else ACTION_WEB
+            start(context, Intent(context, FloatingService::class.java).setAction(action).putExtra(EXTRA_URL, url))
         }
 
         private fun start(context: Context, intent: Intent) {

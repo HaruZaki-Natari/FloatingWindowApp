@@ -64,6 +64,12 @@
             android:theme="@style/Theme.FloatDeck.Invisible" />
 
         <activity
+            android:name=".overlay.FilePickerActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.FloatDeck.Invisible" />
+
+        <activity
             android:name=".translation.ScreenTranslateActivity"
             android:exported="false"
             android:excludeFromRecents="true"

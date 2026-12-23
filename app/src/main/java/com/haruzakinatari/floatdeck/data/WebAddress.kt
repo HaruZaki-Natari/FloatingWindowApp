@@ -6,6 +6,8 @@ enum class SearchProvider(val searchUrl: String) {
     GOOGLE("https://www.google.com/search?q="),
     DUCKDUCKGO("https://duckduckgo.com/?q="),
     BRAVE("https://search.brave.com/search?q="),
+    BING("https://www.bing.com/search?q="),
+    STARTPAGE("https://www.startpage.com/sp/search?query="),
 }
 
 /** Turns what the user typed into a page address. */

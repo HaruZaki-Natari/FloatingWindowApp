@@ -32,6 +32,8 @@ class WebAddressTest {
         assertEquals("https://duckduckgo.com/?q=space+music", WebAddress.fromInput("space music", SearchProvider.DUCKDUCKGO))
         assertEquals("https://search.brave.com/search?q=a%26b", WebAddress.fromInput("a&b", SearchProvider.BRAVE))
         assertEquals("https://example.com", WebAddress.fromInput("example.com", SearchProvider.BRAVE))
+        assertEquals("https://www.bing.com/search?q=hello+world", WebAddress.fromInput("hello world", SearchProvider.BING))
+        assertEquals("https://www.startpage.com/sp/search?query=hello", WebAddress.fromInput("hello", SearchProvider.STARTPAGE))
     }
 
     @Test

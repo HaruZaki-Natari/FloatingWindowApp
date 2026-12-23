@@ -215,16 +215,20 @@ fun SettingsScreen(deck: FloatDeckApp, onBack: () -> Unit, onOpenEngine: () -> U
         SectionTitle(stringResource(R.string.browser_settings))
         DeckCard {
             Label(stringResource(R.string.browser_search_provider), stringResource(R.string.browser_search_provider_desc))
-            PillSelector(
-                options = SearchProvider.entries,
-                selected = settings.searchProvider,
-                label = { when (it) {
-                    SearchProvider.GOOGLE -> "Google"
-                    SearchProvider.DUCKDUCKGO -> "DuckDuckGo"
-                    SearchProvider.BRAVE -> "Brave"
-                } },
-                onSelect = { provider -> update { it.copy(searchProvider = provider) } },
-            )
+            SearchProvider.entries.chunked(2).forEach { providers ->
+                PillSelector(
+                    options = providers,
+                    selected = settings.searchProvider,
+                    label = { when (it) {
+                        SearchProvider.GOOGLE -> "Google"
+                        SearchProvider.DUCKDUCKGO -> "DuckDuckGo"
+                        SearchProvider.BRAVE -> "Brave"
+                        SearchProvider.BING -> "Bing"
+                        SearchProvider.STARTPAGE -> "Startpage"
+                    } },
+                    onSelect = { provider -> update { it.copy(searchProvider = provider) } },
+                )
+            }
             Divider()
             SettingSwitch(stringResource(R.string.browser_record_history), stringResource(R.string.browser_record_history_desc),
                 settings.recordBrowserHistory) { value -> update { it.copy(recordBrowserHistory = value) } }

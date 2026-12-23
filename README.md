@@ -8,9 +8,10 @@ top of the screen, from a bubble that is always within reach.
 
 ## Features
 
-- **Web windows:** YouTube, Google, Facebook, Translate or any address in a window you drag anywhere
+- **Web windows:** YouTube, FloatDeck Browser, Facebook, Translate or any address in a window you drag anywhere
   and resize from the corner, over any app. They need no setup beyond *Display over other apps*.
-- **FloatDeck Browser:** save pages, find text, adjust text size, share links, choose a search provider and optionally block requests to a small built-in list of advertising domains. The browser uses Android System WebView.
+- **FloatDeck Browser:** up to four tabs per floating web window, saved pages, find in page, text sizing, sharing, five search providers and optional blocking for a small bundled list of advertising domains. Uses Android System WebView.
+- **Local media:** choose an image or video using Android’s document picker and view it in a floating window.
 - Manage FloatDeck-owned windows from the bubble: restore individual windows, minimize or restore all, and close all with confirmation. Shizuku app windows can remember their positions on this device.
 - **App windows:** your installed apps in floating windows, with one of the engines below.
 - A floating bubble with a quick launch panel: web shortcuts, search, pinned apps. Choose a classic, cat or bunny bubble, and optionally use a long press for the Translate website.
@@ -42,7 +43,7 @@ top of the screen, from a bubble that is always within reach.
 
 - Minimized FloatDeck windows remain open while its foreground service is running. Android and other apps control background execution and may pause or stop content; windows are not restored after a force stop or process death.
 - **Web windows show websites, not installed apps.** Google may refuse to sign you in inside them.
-  Uploading files, the camera, the microphone and location are not available there.
+  File uploads use Android’s document picker. Camera capture, microphone and location are not available there. Some websites or document providers may not support the picker.
 - **Android bubbles** can't be moved or resized by FloatDeck, and some apps open full screen instead.
 - **Settings pages and permission prompts can't float** in FloatDeck's windows, because Android hides
   overlays there. With Shizuku they open full screen and the app returns to its window afterwards.
@@ -54,7 +55,7 @@ top of the screen, from a bubble that is always within reach.
 ## Privacy
 
 The internet permission is there for web windows only; FloatDeck itself sends nothing anywhere. The
-pages you open behave as in a browser, and their cookies stay in the app. Saved pages and up to 100 recent URLs are stored locally and excluded from backup. History recording can be disabled in Settings; turning it off does not delete existing entries. Clearing history does not clear cookies, website data or saved pages. Searches are sent to the selected search provider. With the Shizuku engine it
+pages you open behave as in a browser, and their cookies stay in the app. Files chosen for upload are sent to the website by that website; choose them only for sites you trust. Saved pages and up to 100 recent URLs are stored locally and excluded from backup. History recording can be disabled in Settings; turning it off does not delete existing entries. Clearing history does not clear cookies, website data or saved pages. Searches are sent to the selected search provider. With the Shizuku engine it
 runs a small helper with ADB (shell) rights, which creates each window's virtual display, starts
 apps on it, forwards your touches, reads window and task state, and moves or closes tasks. The code
 is in [`shell/`](app/src/main/java/com/haruzakinatari/floatdeck/shell).
@@ -98,7 +99,7 @@ FloatDeck เปิดเว็บและแอปในหน้าต่า�
 
 1. ดาวน์โหลด APK จาก [หน้า Releases](https://github.com/HaruZaki-Natari/FloatingWindowApp/releases/latest)
    เปิดแอป แล้วอนุญาต **แสดงทับแอปอื่น (Display over other apps)**
-2. **หน้าต่างเว็บใช้ได้ทันที:** กด YouTube, Google, Facebook, แปลภาษา หรือพิมพ์ที่อยู่เว็บ แล้วลากไปไว้ตรงไหนก็ได้
+2. **หน้าต่างเว็บใช้ได้ทันที:** กด YouTube, Browser, Facebook, แปลภาษา หรือพิมพ์ที่อยู่เว็บ แล้วลากไปไว้ตรงไหนก็ได้
    และดึงมุมล่างขวาเพื่อย่อขยาย
 3. ถ้าจะให้ **แอปที่ติดตั้งในเครื่อง** ลอย ให้เลือกตัวจัดการหน้าต่างหนึ่งแบบ:
    - **Shizuku:** หน้าต่างของ FloatDeck เอง ลากและย่อขยายได้ ติดตั้งแอป [Shizuku](https://shizuku.rikka.app/) แล้วเริ่มด้วย
@@ -114,7 +115,7 @@ FloatDeck เปิดเว็บและแอปในหน้าต่า�
 
 **ข้อจำกัด**
 
-- หน้าต่างเว็บเปิดได้เฉพาะเว็บไซต์ ไม่ใช่แอปในเครื่อง, Google อาจไม่ยอมให้ล็อกอินในหน้าต่างนี้, อัปโหลดไฟล์ กล้อง ไมค์ และตำแหน่งใช้ไม่ได้
+- หน้าต่างเว็บเปิดได้เฉพาะเว็บไซต์ ไม่ใช่แอปในเครื่อง, Google อาจไม่ยอมให้ล็อกอินในหน้าต่างนี้, เลือกไฟล์อัปโหลดผ่านตัวเลือกเอกสารของ Android ได้ แต่กล้อง ไมค์ และตำแหน่งยังใช้ไม่ได้
 - บับเบิลของ Android ลากหรือย่อขยายจาก FloatDeck ไม่ได้ และบางแอปจะเปิดเต็มจอ
 - หน้า Settings และหน้าต่างขอสิทธิ์ลอยในหน้าต่างของ FloatDeck ไม่ได้ เพราะ Android ซ่อนหน้าต่างซ้อนในหน้าเหล่านั้น
 - แอปธนาคารและแอปวิดีโอบางตัวอาจขึ้นจอดำในหน้าต่างแอป
