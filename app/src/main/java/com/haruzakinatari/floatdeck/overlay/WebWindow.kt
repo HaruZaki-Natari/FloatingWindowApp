@@ -878,7 +878,7 @@ internal class WebWindow(
             }
             val accept = fileChooserParams.acceptTypes
             if (FilePickerWindow.handles(accept)) {
-                FileChoice.set(filePathCallback)
+                FileChoice.set(filePathCallback, fileChooserParams.mode == FileChooserParams.MODE_OPEN_MULTIPLE)
                 MediaGateActivity.start(context, MediaGateActivity.PICK, accept)
             } else {
                 // Anything a MediaStore grid cannot show goes back to Android's document picker.

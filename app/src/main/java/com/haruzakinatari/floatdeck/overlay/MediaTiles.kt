@@ -89,7 +89,11 @@ internal object MediaTiles {
     }.getOrNull()
 
     /** The square thumbnail grid both windows use; [onTap] gets the tile that was tapped. */
-    fun grid(context: Context, onTap: (MediaTile) -> Unit): GridView = GridView(context).apply {
+    fun grid(
+        context: Context,
+        onTap: (MediaTile) -> Unit,
+        isOn: (MediaTile) -> Boolean = { false },
+    ): GridView = GridView(context).apply {
         val cell = context.dp(96)
         numColumns = GridView.AUTO_FIT
         columnWidth = cell
@@ -98,7 +102,7 @@ internal object MediaTiles {
         verticalSpacing = context.dp(2)
         setPadding(context.dp(4), context.dp(4), context.dp(4), context.dp(4))
         isVerticalScrollBarEnabled = false
-        adapter = MediaAdapter(context, cell, onTap)
+        adapter = MediaAdapter(context, cell, onTap, isOn)
     }
 
     /** A round badge for a window's title bar, drawn like a site icon. */
@@ -203,6 +207,7 @@ internal class MediaAdapter(
     private val context: Context,
     private val cell: Int,
     private val onTap: (MediaTile) -> Unit,
+    private val isOn: (MediaTile) -> Boolean = { false },
 ) : BaseAdapter() {
 
     private var items: List<MediaTile> = emptyList()
@@ -222,6 +227,7 @@ internal class MediaAdapter(
         val image = frame.findViewById<ImageView>(IMAGE)
         val badge = frame.findViewById<ImageView>(BADGE)
         val ext = frame.findViewById<TextView>(EXT)
+        val check = frame.findViewById<ImageView>(CHECK)
         val palette = DeckColors.palette
         when (tile.kind) {
             MediaTile.Kind.IMAGE -> {
@@ -245,6 +251,7 @@ internal class MediaAdapter(
                 ext.background = roundRect(palette.surfaceHigh.toArgb(), context.dpF(8f))
             }
         }
+        check.visibility = if (isOn(tile)) View.VISIBLE else View.GONE
         frame.contentDescription = tile.name
         frame.setOnClickListener { onTap(tile) }
         return frame
@@ -272,10 +279,22 @@ internal class MediaAdapter(
             textSize = 13f
             useDeckFont(700)
         }
+        val check = ImageView(context).apply {
+            id = CHECK
+            setImageResource(R.drawable.ic_check)
+            visibility = View.GONE
+            val inset = context.dp(4)
+            setPadding(inset, inset, inset, inset)
+            background = roundRect(palette.primary.toArgb(), context.dpF(11f))
+        }
         frame.addView(image, FrameLayout.LayoutParams(MATCH, MATCH))
         frame.addView(
             badge,
             FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.END),
+        )
+        frame.addView(
+            check,
+            FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.END),
         )
         frame.addView(ext, FrameLayout.LayoutParams(MATCH, MATCH))
         frame.layoutParams = AbsListView.LayoutParams(AbsListView.LayoutParams.MATCH_PARENT, cell)
@@ -292,6 +311,7 @@ internal class MediaAdapter(
         const val IMAGE = 1
         const val BADGE = 2
         const val EXT = 3
+        const val CHECK = 4
         const val MATCH = FrameLayout.LayoutParams.MATCH_PARENT
         const val WRAP = FrameLayout.LayoutParams.WRAP_CONTENT
     }

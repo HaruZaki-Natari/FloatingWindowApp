@@ -14,17 +14,23 @@ internal object FileChoice {
     var pending: ValueCallback<Array<Uri>>? = null
         private set
 
+    /** True when the page asked for any number of files, not just one. */
+    var allowMultiple: Boolean = false
+        private set
+
     /** Takes over from any earlier request, which is cancelled at once. */
-    fun set(callback: ValueCallback<Array<Uri>>) {
+    fun set(callback: ValueCallback<Array<Uri>>, allowMultiple: Boolean) {
         pending?.onReceiveValue(null)
         pending = callback
+        this.allowMultiple = allowMultiple
     }
 
-    /** Hands [uri] to the request [token] belongs to. False when it is no longer the current one. */
-    fun take(token: ValueCallback<Array<Uri>>?, uri: Uri): Boolean {
+    /** Hands [uris] to the request [token] belongs to. False when it is no longer the current one. */
+    fun take(token: ValueCallback<Array<Uri>>?, uris: Array<Uri>): Boolean {
         if (token == null || pending !== token) return false
         pending = null
-        token.onReceiveValue(arrayOf(uri))
+        allowMultiple = false
+        token.onReceiveValue(uris)
         return true
     }
 
@@ -32,6 +38,7 @@ internal object FileChoice {
     fun drop(token: ValueCallback<Array<Uri>>?) {
         if (token == null || pending !== token) return
         pending = null
+        allowMultiple = false
         token.onReceiveValue(null)
     }
 
@@ -39,6 +46,7 @@ internal object FileChoice {
     fun cancelAny() {
         val waiting = pending ?: return
         pending = null
+        allowMultiple = false
         waiting.onReceiveValue(null)
     }
 
@@ -46,6 +54,7 @@ internal object FileChoice {
     fun deliver(uris: Array<Uri>?) {
         val waiting = pending ?: return
         pending = null
+        allowMultiple = false
         waiting.onReceiveValue(uris)
     }
 }

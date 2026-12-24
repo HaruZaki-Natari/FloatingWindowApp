@@ -207,6 +207,8 @@
     <string name="toast_web_unavailable">Android System WebView isn\'t available right now</string>
     <string name="pick_title">Choose file</string>
     <string name="pick_empty">No files here yet</string>
+    <string name="pick_selected">%1$d selected</string>
+    <string name="pick_add">Add (%1$d)</string>
     <string name="gallery_title">Gallery</string>
     <string name="gallery_empty">No photos or videos yet</string>
     <string name="toast_media_denied">Allow access to photos and videos to use this</string>
