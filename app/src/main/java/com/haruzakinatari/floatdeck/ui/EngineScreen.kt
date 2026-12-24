@@ -112,7 +112,8 @@ fun EngineScreen(deck: FloatDeckApp, onBack: () -> Unit) {
             .fillMaxSize()
             .safeDrawingPadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .testTag("engine-screen"),
     ) {
         ScreenHeader(stringResource(R.string.sheet_title), onBack)
 
