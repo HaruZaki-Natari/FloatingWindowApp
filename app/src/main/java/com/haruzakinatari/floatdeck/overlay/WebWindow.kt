@@ -54,6 +54,7 @@ import com.haruzakinatari.floatdeck.data.BrowserStore
 import com.haruzakinatari.floatdeck.data.AdBlocker
 import com.haruzakinatari.floatdeck.data.WebAddress
 import com.haruzakinatari.floatdeck.data.WebShortcut
+import com.haruzakinatari.floatdeck.integration.MediaGateActivity
 import com.haruzakinatari.floatdeck.engine.Bounds
 import com.haruzakinatari.floatdeck.ui.theme.DeckColors
 import kotlin.math.abs
@@ -492,7 +493,13 @@ internal class WebWindow(
         }
         page.webViewClient = client
         page.webChromeClient = chrome
-        page.setDownloadListener { url, _, _, _, _ -> openOutside(url) }
+        page.setDownloadListener { url, _, _, mime, _ ->
+            if (opensAsMedia(mime, url)) {
+                MediaGateActivity.start(context, MediaGateActivity.GALLERY, null)
+            } else {
+                openOutside(url)
+            }
+        }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             WebViewCompat.addDocumentStartJavaScript(page, PICKER_GUARD, setOf("*"))
         }
@@ -680,6 +687,13 @@ internal class WebWindow(
         }.onFailure { Log.w(TAG, "Nothing opens $url", it) }
     }
 
+    /** A download of a photo or video opens in the gallery window instead of another app. */
+    private fun opensAsMedia(mime: String?, url: String): Boolean {
+        if (mime != null && (mime.startsWith("image/") || mime.startsWith("video/"))) return true
+        val path = runCatching { Uri.parse(url).path?.lowercase() }.getOrNull() ?: return false
+        return MEDIA_EXTENSIONS.any { path.endsWith(it) }
+    }
+
     private val client = object : WebViewClient() {
         // WebView invokes this off the UI thread. It uses only the immutable settings snapshot and
         // a bundled list; no network lookup or UI operation is performed here.
@@ -862,9 +876,16 @@ internal class WebWindow(
                 filePathCallback.onReceiveValue(null)
                 return true
             }
-            FilePickerBroker.pick(context, webView, fileChooserParams.acceptTypes,
-                fileChooserParams.mode == FileChooserParams.MODE_OPEN_MULTIPLE) { files ->
-                filePathCallback.onReceiveValue(files?.toTypedArray())
+            val accept = fileChooserParams.acceptTypes
+            if (FilePickerWindow.handles(accept)) {
+                FileChoice.set(filePathCallback)
+                MediaGateActivity.start(context, MediaGateActivity.PICK, accept)
+            } else {
+                // Anything a MediaStore grid cannot show goes back to Android's document picker.
+                FilePickerBroker.pick(context, webView, accept,
+                    fileChooserParams.mode == FileChooserParams.MODE_OPEN_MULTIPLE) { files ->
+                    filePathCallback.onReceiveValue(files?.toTypedArray())
+                }
             }
             return true
         }
@@ -947,6 +968,11 @@ internal class WebWindow(
     private companion object {
         const val MAX_TABS = 4
         const val BROWSER_HOME = """<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>FloatDeck Browser</title><style>body{background:#121521;color:#f5f5ff;font:16px sans-serif;text-align:center;padding:36px 18px}h2{color:#ae9cff}p{color:#b6bdd0}</style><h2>FloatDeck Browser</h2><p>Search or type an address above</p>"""
+        /** Photo and video endings a download with no usable type still opens in the gallery. */
+        val MEDIA_EXTENSIONS = setOf(
+            ".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif", ".heic", ".heif", ".bmp",
+            ".mp4", ".webm", ".mkv", ".mov", ".m4v", ".3gp", ".avi", ".mpeg", ".mpg",
+        )
         /**
          * A window without an activity can't open the dialogs and pop-ups some fields need. Date
          * and colour fields become plain fields, multiple selections single ones, and a drop-down

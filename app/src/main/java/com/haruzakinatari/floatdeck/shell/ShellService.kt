@@ -153,6 +153,15 @@ class ShellService : IShellService.Stub() {
         binderSafe { exec("am", "stack", "remove", taskId.toString()) }
     }
 
+    override fun resizeTask(taskId: Int, left: Int, top: Int, right: Int, bottom: Int): String = binderSafe {
+        val result = exec(
+            "am", "task", "resize",
+            taskId.toString(), left.toString(), top.toString(), right.toString(), bottom.toString(),
+        )
+        val failed = result.exitCode != 0 || result.output.contains("Exception") || result.output.contains("Error")
+        if (failed) result.output.take(300).ifEmpty { "am exited with ${result.exitCode}" } else ""
+    }
+
     private fun releaseAll() {
         displays.values.forEach { runCatching { it.release() } }
         displays.clear()

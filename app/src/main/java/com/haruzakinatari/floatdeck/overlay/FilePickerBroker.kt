@@ -123,6 +123,13 @@ class FilePickerActivity : ComponentActivity() {
         }
     }
 
+    override fun onDestroy() {
+        // Finishing without a result (task cleared, system kill) must still cancel the request
+        // and show FloatDeck's windows again, or they stay hidden behind the vanished picker.
+        if (isFinishing) FilePickerBroker.deliver(this, token, Activity.RESULT_CANCELED, null)
+        super.onDestroy()
+    }
+
     companion object {
         const val EXTRA_TOKEN = "token"
         const val EXTRA_PICKER = "picker"

@@ -204,8 +204,12 @@
     <string name="web_open">Open</string>
     <string name="file_picker_access_failed">Could not access the selected file. Try another document provider.</string>
     <string name="file_picker_unavailable">No compatible file picker is available.</string>
-    <string name="toast_web_no_upload">Uploading isn\'t possible in a floating window. Use your browser for that.</string>
     <string name="toast_web_unavailable">Android System WebView isn\'t available right now</string>
+    <string name="pick_title">Choose file</string>
+    <string name="pick_empty">No files here yet</string>
+    <string name="gallery_title">Gallery</string>
+    <string name="gallery_empty">No photos or videos yet</string>
+    <string name="toast_media_denied">Allow access to photos and videos to use this</string>
 
     <!-- Themes -->
     <string name="section_theme">Theme</string>

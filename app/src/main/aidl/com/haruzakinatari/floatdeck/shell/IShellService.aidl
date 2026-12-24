@@ -44,4 +44,7 @@ interface IShellService {
 
     /** Closes a root task and every screen in it. */
     void removeTask(int taskId) = 12;
+
+    /** Resizes a root task to the given rectangle. Returns an empty string on success. */
+    String resizeTask(int taskId, int left, int top, int right, int bottom) = 13;
 }

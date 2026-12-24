@@ -18,6 +18,7 @@ import smoke_test as e2e
 from smoke_test import PKG, adb, key, log, record, save, screenshot, shell, tap, tap_node, wait_for, wait_node
 
 PORT = 8765
+TINY_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEUlEQVR4nGP4z8AARGDiPwMAHfAD/aAzCYkAAAAASUVORK5CYII="
 SITE = "web:localhost"
 WINDOW = f"FloatDeck:{SITE}"
 CHIP = f"FloatDeck:chip:{SITE}"
@@ -34,6 +35,7 @@ PAGE = """<!doctype html><meta name="viewport" content="width=device-width,initi
 <button class="row" style="top:176px" id="ask">Ask me</button>
 <a class="row" style="top:232px;display:block;line-height:48px" href="/second.html">Next page</a>
 <input class="row" style="top:288px" id="upload" type="file" accept=".txt" aria-label="Upload test file">
+<input class="row" style="top:344px" id="upload2" type="file" accept="image/*" aria-label="Upload image">
 <script>
 const report = (what) => fetch('/log?' + encodeURIComponent(what), {cache: 'no-store'});
 onpageshow = () => report('page=1 width=' + innerWidth +
@@ -46,6 +48,10 @@ document.getElementById('ask').onclick = () => report('confirm=' + confirm('Proc
 document.getElementById('upload').onchange = (event) => {
   const file = event.target.files[0];
   if (file) file.text().then((text) => report('upload=' + text.trim()));
+};
+document.getElementById('upload2').onchange = (event) => {
+  const file = event.target.files[0];
+  if (file) report('upload2=' + file.name);
 };
 </script>"""
 SECOND = """<!doctype html><title>Second page</title><h1>Second</h1>
@@ -115,6 +121,10 @@ def install():
     adb("install", "-r", "app.apk", timeout=240)
     shell(f"appops set {PKG} SYSTEM_ALERT_WINDOW allow", check=True)
     shell(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
+    # The gallery and the floating chooser read media; each API gets the permission it knows.
+    shell(f"pm grant {PKG} android.permission.READ_MEDIA_IMAGES")
+    shell(f"pm grant {PKG} android.permission.READ_MEDIA_VIDEO")
+    shell(f"pm grant {PKG} android.permission.READ_EXTERNAL_STORAGE")
     shell("settings put global hide_error_dialogs 1")
     adb("reverse", f"tcp:{PORT}", f"tcp:{PORT}")
     record("install", True, "Android API " + shell("getprop ro.build.version.sdk").strip())
@@ -205,6 +215,57 @@ def tabs_and_upload():
         screenshot("file-selected")
     record("a selected document reaches the web page", bool(reported("upload=FloatDeck-upload", 20)),
            "picker item found=" + str(entry is not None))
+    # A document picker that never returned would leave FloatDeck's windows hidden for every
+    # later step; back out of it so the windows come back.
+    for _ in range(3):
+        tops = [top for _, _, top in e2e.root_tasks()]
+        if not any("documentsui" in top or "photos" in top for top in tops):
+            break
+        key("KEYCODE_BACK")
+        time.sleep(1)
+    # An image request opens FloatDeck's own chooser over the page, never a full-screen picker.
+    image = os.path.join(e2e.OUT, "floatdeck-test.png")
+    with open(image, "wb") as file:
+        file.write(base64.b64decode(TINY_PNG))
+    adb("push", image, "/sdcard/Download/floatdeck-test.png")
+    shell("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/floatdeck-test.png")
+    shell("content insert --uri content://media/external/images/media"
+          " --bind _display_name:s:floatdeck-test.png --bind mime_type:s:image/png"
+          " --bind relative_path:s:Download/")
+    tap(*page_point(368))
+    time.sleep(2)
+    chooser = wait_for(lambda: e2e.showing("FloatDeck:filepick"), 8)
+    screenshot("floating-chooser")
+    record("image upload opens the floating chooser", bool(chooser))
+    if chooser:
+        tile = wait_node(desc="floatdeck-test.png", timeout=10)
+        if tile is None:
+            # Some images index slowly; give MediaStore another chance.
+            shell("content insert --uri content://media/external/images/media"
+                  " --bind _display_name:s:floatdeck-test.png --bind mime_type:s:image/png"
+                  " --bind relative_path:s:Download/")
+            tile = wait_node(desc="floatdeck-test.png", timeout=8)
+        if tile is None:
+            # A permission dialog over the chooser: grant full access and look again.
+            for label in ("Allow all", "Allow"):
+                option = wait_node(text=label, timeout=2)
+                if option is not None:
+                    tap_node(option)
+                    tile = wait_node(desc="floatdeck-test.png", timeout=8)
+                    break
+        if tile is not None:
+            tap_node(tile)
+        got = reported("upload2=", 15)
+        gone = wait_for(lambda: not e2e.showing("FloatDeck:filepick"), 5)
+        record("the chosen image reaches the page and the window stays",
+               bool(got and gone and e2e.showing(WINDOW)),
+               str(got) + " chooser_closed=" + str(gone))
+        if e2e.showing("FloatDeck:filepick"):
+            # Never leave the chooser in front: later steps tap straight through it.
+            tap(*title_button(0, "FloatDeck:filepick"))
+            wait_for(lambda: not e2e.showing("FloatDeck:filepick"), 5)
+    else:
+        record("the chosen image reaches the page and the window stays", False, "no chooser")
     key("KEYCODE_HOME")
     time.sleep(1)
 
@@ -395,49 +456,50 @@ def close():
 
 @e2e.step("floating local image")
 def local_image():
-    # A tiny local PNG; the document picker grants access to this one file only.
+    # A tiny local PNG, indexed so the gallery's grid lists it.
     filename = os.path.join(e2e.OUT, "floatdeck-test.png")
     with open(filename, "wb") as file:
-        file.write(base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEUlEQVR4nGP4z8AARGDiPwMAHfAD/aAzCYkAAAAASUVORK5CYII="))
+        file.write(base64.b64decode(TINY_PNG))
     adb("push", filename, "/sdcard/Download/floatdeck-test.png")
     shell("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/floatdeck-test.png")
+    shell("content insert --uri content://media/external/images/media"
+          " --bind _display_name:s:floatdeck-test.png --bind mime_type:s:image/png"
+          " --bind relative_path:s:Download/")
     e2e.open_app()
     shortcut = e2e.scroll_until("web:media")
     if shortcut is None:
         record("local media shortcut is available", False)
         return
     tap_node(shortcut)
-    entry = wait_node(text="floatdeck-test.png", timeout=5)
-    if entry is None:
-        downloads = wait_node(text="Downloads", timeout=3)
-        if downloads is None:
-            roots = wait_node(desc="Show roots", timeout=3)
-            if roots is not None:
-                tap_node(roots)
-                downloads = wait_node(text="Downloads", timeout=5)
-        if downloads is not None:
-            tap_node(downloads)
-            entry = wait_node(text="floatdeck-test.png", timeout=10)
-    if entry is not None:
-        tap_document(entry)
-        time.sleep(2)
-        confirm = wait_node(text="Open", timeout=3)
-        if confirm is not None:
-            tap_node(confirm)
-        screenshot("image-selected")
-    title = "FloatDeck:media:1"
-    shown = wait_for(lambda: e2e.showing(title), 15)
+    gallery_title = "FloatDeck:gallery"
+    gallery = wait_for(lambda: e2e.showing(gallery_title), 12)
+    if not gallery:
+        # The photo-access prompt may still be up on an API level that ignores pm grant.
+        for label in ("Allow", "Allow all"):
+            allow = wait_node(text=label, timeout=4)
+            if allow is not None:
+                tap_node(allow)
+                break
+        gallery = wait_for(lambda: e2e.showing(gallery_title), 12)
+    screenshot("gallery-window")
+    tile = wait_node(desc="floatdeck-test.png", timeout=12)
+    if tile is not None:
+        tap_node(tile)
+    # The tap shows the picture inside the gallery window itself, never a full-screen app.
+    shown = wait_for(lambda: wait_node(desc="viewing floatdeck-test.png", timeout=1) is not None, 15)
     screenshot("local-image")
-    record("selected local image opens in a floating window", bool(shown), "picker item found=" + str(entry is not None))
-    if shown:
-        tap(*title_button(1, title))  # image windows have close and minimize
-        chip = wait_for(lambda: e2e.frame_of(chip_of(title)), 8)
-        record("local image can minimize to a chip", bool(chip))
+    record("gallery lists the image and opens it in a floating window",
+           bool(gallery and shown),
+           "gallery=" + str(gallery) + " tile=" + str(tile is not None))
+    if gallery:
+        tap(*title_button(2, gallery_title))  # 2 from the right: close, maximize, minimize
+        chip = wait_for(lambda: e2e.frame_of(chip_of(gallery_title)), 8)
+        record("gallery can minimize to a chip", bool(chip))
         if chip:
             tap(*e2e.center(chip))
-            wait_for(lambda: e2e.frame_of(chip_of(title)) is None, 8)
-        tap(*title_button(0, title))
-        wait_for(lambda: e2e.frame_of(title) is None, 8)
+            wait_for(lambda: e2e.frame_of(chip_of(gallery_title)) is None, 8)
+        tap(*title_button(0, gallery_title))  # close
+        wait_for(lambda: e2e.frame_of(gallery_title) is None, 8)
 
 
 def main():

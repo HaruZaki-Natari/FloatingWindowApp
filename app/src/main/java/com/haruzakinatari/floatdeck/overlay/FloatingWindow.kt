@@ -25,6 +25,9 @@ import com.haruzakinatari.floatdeck.R
 import com.haruzakinatari.floatdeck.data.AppEntry
 import com.haruzakinatari.floatdeck.engine.Bounds
 import com.haruzakinatari.floatdeck.engine.ShizukuManager
+import com.haruzakinatari.floatdeck.engine.SystemFreeform
+import com.haruzakinatari.floatdeck.engine.WindowGeometry
+import com.haruzakinatari.floatdeck.floatDeck
 import com.haruzakinatari.floatdeck.shell.IShellService
 import com.haruzakinatari.floatdeck.shell.RootTask
 import com.haruzakinatari.floatdeck.ui.theme.DeckColors
@@ -76,6 +79,9 @@ internal class FloatingWindow(
     private var startedAt = 0L
 
     private var hasFrame = false
+
+    /** Whether the screens moved out of the window were resized into floating windows. */
+    private var floated = false
 
     /** The virtual display the app runs on, or [Display.INVALID_DISPLAY] before it exists. */
     val virtualDisplayId: Int get() = displayId
@@ -417,8 +423,15 @@ internal class FloatingWindow(
                 moved = if (firstRunPrompt && found.isNotEmpty()) {
                     startOver(found)
                 } else {
-                    moveTasks(found, Display.DEFAULT_DISPLAY)
+                    var placed = emptyList<RootTask>()
+                    repeat(MOVE_TRIES) {
+                        placed = moveTasks(found, Display.DEFAULT_DISPLAY)
+                        if (placed.isNotEmpty()) return@repeat
+                        delay(MOVE_RETRY_MS)
+                    }
+                    placed
                 }
+                if (moved.isNotEmpty() && !firstRunPrompt) floatTasks(moved)
             } finally {
                 movingTasks = false
             }
@@ -471,14 +484,18 @@ internal class FloatingWindow(
         status.setOnClickListener { returnTasks(taskIds) }
         awaitingReturn = scope.launch {
             var settled = 0
+            var gone = 0
             while (settled < 2) {
                 delay(RETURN_POLL_MS)
                 val alive = withContext(Dispatchers.IO) { currentTasks() }?.filter { it.id in taskIds }
                     ?: continue
                 if (alive.isEmpty()) {
+                    // A task can be missing for a moment while screens move; only close for keeps.
+                    if (++gone < GONE_POLLS) continue
                     close()
                     return@launch
                 }
+                gone = 0
                 // The app's own screen is in front again once the prompt has been dealt with.
                 settled = if (alive.first().topPackage == app.packageName) settled + 1 else 0
             }
@@ -501,6 +518,7 @@ internal class FloatingWindow(
                 if (moveTasks(tasks, target).isEmpty()) {
                     close()
                 } else {
+                    unfloatTasks(tasks)
                     status.visibility = View.GONE
                     status.background = null
                 }
@@ -516,6 +534,44 @@ internal class FloatingWindow(
         return runCatching { shell.rootTasks().map { RootTask.decode(it) } }
             .onFailure { Log.w(TAG, "Could not list tasks", it) }
             .getOrNull()
+    }
+
+    /**
+     * Best effort at keeping the moved screens floating: where pop-up view / freeform is on, the
+     * tasks are resized into windows instead of covering the screen.
+     */
+    private suspend fun floatTasks(tasks: List<RootTask>) {
+        if (!SystemFreeform.isSupported(context)) return
+        val shell = shizuku.shellOrNull() ?: return
+        val metrics = context.resources.displayMetrics
+        val bounds = WindowGeometry.defaultBounds(
+            screenWidth = metrics.widthPixels,
+            screenHeight = metrics.heightPixels,
+            widthFraction = context.floatDeck.settings.current.windowSize.widthFraction,
+            index = 0,
+            topInset = context.dp(32),
+            cascadeStep = context.dp(24),
+        )
+        val done = withContext(Dispatchers.IO) {
+            tasks.count { task ->
+                runCatching {
+                    shell.resizeTask(task.id, bounds.x, bounds.y, bounds.x + bounds.width, bounds.y + bounds.height)
+                }.getOrNull()?.isEmpty() == true
+            }
+        }
+        floated = done > 0
+    }
+
+    /** Puts tasks back at full size inside the window's display once they return to it. */
+    private suspend fun unfloatTasks(tasks: List<RootTask>) {
+        if (!floated) return
+        floated = false
+        val shell = shizuku.shellOrNull() ?: return
+        withContext(Dispatchers.IO) {
+            tasks.forEach { task ->
+                runCatching { shell.resizeTask(task.id, 0, 0, displayWidth, displayHeight) }
+            }
+        }
     }
 
     /** The tasks with a screen on [display], front to back. */
@@ -553,6 +609,9 @@ internal class FloatingWindow(
         const val LAUNCH_POLLS = 8
         const val LAUNCH_POLL_MS = 400L
         const val RETURN_POLL_MS = 700L
+        const val MOVE_TRIES = 3
+        const val MOVE_RETRY_MS = 350L
+        const val GONE_POLLS = 2
     }
 }
 
