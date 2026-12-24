@@ -33,6 +33,12 @@ enum class DeckThemeId(@param:StringRes val label: Int) {
     SAKURA(R.string.theme_sakura),
     MIDNIGHT(R.string.theme_midnight),
     DAYLIGHT(R.string.theme_daylight),
+    GALAXY(R.string.theme_galaxy),
+    MOONLIGHT(R.string.theme_moonlight),
+    AURORA(R.string.theme_aurora),
+    STARFALL(R.string.theme_starfall),
+    ECLIPSE(R.string.theme_eclipse),
+    CLOUD(R.string.theme_cloud),
     ;
 
     val palette: DeckPalette
@@ -73,6 +79,38 @@ enum class DeckThemeId(@param:StringRes val label: Int) {
                 brand = listOf(0xFF27272A, 0xFF3F3F46, 0xFF64646E),
             )
 
+            GALAXY -> dark(
+                background = 0xFF09051B, surface = 0xFF17102C, surfaceHigh = 0xFF251A40, titleBar = 0xFF1E1536,
+                primary = 0xFFB399FF, accent = 0xFF70DAFF, onSurface = 0xFFF6F0FF, muted = 0xFFB7A9CB,
+                brand = listOf(0xFF713DE0, 0xFFB547B3, 0xFF428EEA),
+            )
+            MOONLIGHT -> dark(
+                background = 0xFF080F1C, surface = 0xFF141E30, surfaceHigh = 0xFF202D43, titleBar = 0xFF19263A,
+                primary = 0xFFA6BFFA, accent = 0xFFE3D8AE, onSurface = 0xFFF2F5FF, muted = 0xFFA6B5CA,
+                brand = listOf(0xFF4D609B, 0xFF718BC0, 0xFFB6C5DD),
+            )
+            AURORA -> dark(
+                background = 0xFF061415, surface = 0xFF102526, surfaceHigh = 0xFF1A3738, titleBar = 0xFF142E30,
+                primary = 0xFF73E2C1, accent = 0xFFA6ACFF, onSurface = 0xFFE8FFF7, muted = 0xFF9ABEB4,
+                brand = listOf(0xFF087F8C, 0xFF32AB83, 0xFF6D63C8),
+            )
+            STARFALL -> dark(
+                background = 0xFF0A1029, surface = 0xFF151D3A, surfaceHigh = 0xFF222B4C, titleBar = 0xFF1A2444,
+                primary = 0xFF92ADFF, accent = 0xFFFFC6EB, onSurface = 0xFFF2F4FF, muted = 0xFFABB8D7,
+                brand = listOf(0xFF4762C4, 0xFF8958C9, 0xFFE77AAF),
+            )
+            ECLIPSE -> dark(
+                background = 0xFF120A0D, surface = 0xFF211419, surfaceHigh = 0xFF332027, titleBar = 0xFF291920,
+                primary = 0xFFF4A16E, accent = 0xFFFFD5A6, onSurface = 0xFFFFF0E8, muted = 0xFFC8A7A2,
+                brand = listOf(0xFF922F40, 0xFFCE5F41, 0xFFE99C56),
+            )
+            CLOUD -> DeckPalette(
+                isLight = true, background = Color(0xFFF1F6FA), surface = Color(0xFFFFFFFF),
+                surfaceHigh = Color(0xFFE3EEF5), titleBar = Color(0xFFFFFFFF), outline = Color(0x1F102535),
+                primary = Color(0xFF386C91), accent = Color(0xFF367E83), success = Color(0xFF15803D),
+                warning = Color(0xFF9A510B), onSurface = Color(0xFF172A38), muted = Color(0xFF526B7D),
+                brand = listOf(Color(0xFF486FB5), Color(0xFF568CA7), Color(0xFF5C9F9D)),
+            )
             DAYLIGHT -> DeckPalette(
                 isLight = true,
                 background = Color(0xFFF3F4F9),

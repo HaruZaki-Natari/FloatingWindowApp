@@ -94,23 +94,122 @@
     <string name="bubble_size">Bubble size</string>
     <string name="size_small">Small</string>
     <string name="bubble_opacity">Idle opacity</string>
-    <string name="start_on_boot">Start bubble after reboot</string>
+    <string name="start_on_boot">Start bubble and companion after reboot</string>
     <string name="section_about">About</string>
     <string name="about_version">Version</string>
     <string name="about_source">Source code and releases</string>
     <string name="about_licenses">Plus Jakarta Sans (OFL) · Shizuku API (Apache 2.0) · AndroidX (Apache 2.0)</string>
+
+    <!-- On-device screen translation -->
+    <string name="screen_translate_action">Translate screen (on device)</string>
+    <string name="screen_translate_consent_title">Translate a screenshot?</string>
+    <string name="screen_translate_consent">Android will ask you to allow one screen capture. The image and recognized text stay on this device. English text can be translated to Thai. The language model may need a one-time download from Google, which uses internet and data. Protected screens may appear black. Close the result to discard the screenshot.</string>
+    <string name="screen_translate_continue">Continue</string>
+    <string name="screen_translate_notification">Screen translation is active</string>
+    <string name="screen_translate_notification_desc">Tap Close in the translation overlay to finish.</string>
+    <string name="screen_translate_words">Words</string>
+    <string name="screen_translate_lines">Lines</string>
+    <string name="screen_translate_hint">Tap an English word or line to translate it to Thai</string>
+    <string name="screen_translate_empty">No readable English words found. Protected screens cannot be captured.</string>
+    <string name="screen_translate_error">Screen translation failed. Please try again.</string>
+    <string name="screen_translate_result">%1$s\n%2$s</string>
+    <string name="screen_translate_loading">Preparing the offline model or translating…</string>
+    <string name="screen_translate_download_failed">Could not prepare the model or translate. Check your internet connection for the first download and try again.</string>
+    <string name="screen_translate_capture_timeout">Could not capture the screen. Please try again.</string>
+    <string name="screen_translate_status">Recognizing text on device…</string>
+    <string name="screen_translate_no_overlay">Allow display over other apps to use screen translation.</string>
+
+    <!-- Floating companion -->
+    <string name="bubble_appearance">Bubble appearance</string>
+    <string name="bubble_style_classic">Classic</string>
+    <string name="bubble_hold">Press and hold</string>
+    <string name="bubble_hold_desc">Optional shortcut to the Translate website.</string>
+    <string name="bubble_hold_none">None</string>
+    <string name="mascot_section">Floating companion</string>
+    <string name="mascot_enabled">Show companion</string>
+    <string name="mascot_enabled_desc">A separate character over other apps. Tap for quick launch; drag to move.</string>
+    <string name="mascot_appearance">Character</string>
+    <string name="mascot_cat">Cat</string>
+    <string name="mascot_bunny">Bunny</string>
+    <string name="mascot_size">Companion size</string>
+    <string name="mascot_walk">Walk on screen</string>
+    <string name="mascot_walk_desc">Walks horizontally; paused when motion is reduced or the screen is off.</string>
+    <string name="mascot_description">FloatDeck companion. Tap to open quick launch; drag to move.</string>
+    <string name="mascot_translation_limit">Screen translation captures one image with your permission and can translate selected English words to Thai on device. The Translate website shortcut is separate.</string>
+
+    <!-- Backup -->
+    <string name="backup_title">Backup and restore</string>
+    <string name="backup_description">Export settings and saved pages to a file before uninstalling. Choose a safe location outside the app, such as cloud storage. The file is not encrypted and may contain private URLs. History, cookies, logins, permissions and open windows are not included. Android may also back up settings automatically when device backup is enabled, but restore is not guaranteed.</string>
+    <string name="backup_export">Export backup</string>
+    <string name="backup_import">Restore backup</string>
+    <string name="backup_restore_title">Restore backup?</string>
+    <string name="backup_restore_confirm">This replaces current settings and saved pages. Existing browser history and website data are not changed. You may need to grant permissions and set up your window engine again.</string>
+    <string name="backup_export_success">Backup saved. Keep the file somewhere safe.</string>
+    <string name="backup_import_success">Settings and saved pages restored.</string>
+    <string name="backup_error">Backup could not be read or saved. Check the file and try again.</string>
+
+    <!-- Browser -->
+    <string name="browser_settings">Browser</string>
+    <string name="browser_search_provider">Search engine</string>
+    <string name="browser_search_provider_desc">Searches are sent to the selected provider.</string>
+    <string name="browser_record_history">Save browsing history</string>
+    <string name="browser_record_history_desc">Turning this off does not delete existing history or stop websites storing data.</string>
+    <string name="browser_block_ads">Block known advertising domains</string>
+    <string name="browser_block_ads_desc">Uses a small built-in list in FloatDeck web windows. Some ads may remain and some sites may break. Reload after changing this.</string>
+    <string name="browser_ad_blocked">Advertising link blocked</string>
+    <string name="browser_find">Find in page</string>
+    <string name="browser_find_hint">Find text</string>
+    <string name="browser_find_next">Next match</string>
+    <string name="browser_find_previous">Previous match</string>
+    <string name="browser_text_size">Text size for this window</string>
+    <string name="browser_open_external">Open in another browser</string>
+    <string name="browser_new_tab">New tab</string>
+    <string name="browser_close_tab">Close tab</string>
+    <string name="browser_tab_limit">Close a tab before opening another one</string>
+    <string name="browser_new_tab_title">New tab</string>
+    <string name="browser_home_title">FloatDeck Browser</string>
+    <string name="browser_home_message">Search or type a web address above</string>
+    <string name="browser_menu">Browser menu</string>
+    <string name="browser_library">FloatDeck Browser</string>
+    <string name="browser_save_page">Save this page</string>
+    <string name="browser_remove_current">Remove saved page</string>
+    <string name="browser_share">Share link</string>
+    <string name="browser_share_failed">Unable to share this link</string>
+    <string name="browser_bookmarks">Saved pages</string>
+    <string name="browser_remove_bookmark">Remove saved page</string>
+    <string name="browser_no_bookmarks">No saved pages yet</string>
+    <string name="browser_history">Recent history</string>
+    <string name="browser_no_history">No recent pages</string>
+    <string name="browser_clear_history">Clear history</string>
+    <string name="browser_clear_history_confirm">Clear recent browsing history on this device? Saved pages and website data will remain.</string>
+    <string name="browser_page_crashed">This page stopped unexpectedly. Tap to try again.</string>
+
+    <string name="media_shortcut">Media</string>
+    <string name="media_image">Image</string>
+    <string name="media_video">Video</string>
+    <string name="media_play_pause">Play / pause</string>
+    <string name="media_back_ten">−10s</string>
+    <string name="media_forward_ten">+10s</string>
+    <string name="media_error">Could not open this file. Try a different image or video.</string>
 
     <!-- Web windows -->
     <string name="web_title">Web windows</string>
     <string name="web_subtitle">Drag and resize over any app. No setup beyond the overlay permission.</string>
     <string name="web_youtube">YouTube</string>
     <string name="web_google">Google</string>
+    <string name="web_browser">Browser</string>
     <string name="web_facebook">Facebook</string>
     <string name="web_translate">Translate</string>
     <string name="web_address_hint">Search or type an address</string>
     <string name="web_open">Open</string>
-    <string name="toast_web_no_upload">Uploading isn\'t possible in a floating window. Use your browser for that.</string>
+    <string name="file_picker_access_failed">Could not access the selected file. Try another document provider.</string>
+    <string name="file_picker_unavailable">No compatible file picker is available.</string>
     <string name="toast_web_unavailable">Android System WebView isn\'t available right now</string>
+    <string name="pick_title">Choose file</string>
+    <string name="pick_empty">No files here yet</string>
+    <string name="gallery_title">Gallery</string>
+    <string name="gallery_empty">No photos or videos yet</string>
+    <string name="toast_media_denied">Allow access to photos and videos to use this</string>
 
     <!-- Themes -->
     <string name="section_theme">Theme</string>
@@ -122,7 +221,28 @@
     <string name="theme_midnight">Midnight</string>
     <string name="theme_daylight">Daylight</string>
 
+    <string name="theme_galaxy">Galaxy</string>
+    <string name="theme_moonlight">Moonlight</string>
+    <string name="theme_aurora">Aurora</string>
+    <string name="theme_starfall">Starfall</string>
+    <string name="theme_eclipse">Eclipse</string>
+    <string name="theme_cloud">Cloud</string>
+    <string name="celestial_background">Celestial background</string>
+    <string name="celestial_background_desc">Stars and moon in space-inspired themes</string>
+    <string name="reduced_motion">Reduce motion</string>
+    <string name="reduced_motion_desc">Shorten screen and floating-window animations</string>
+    <string name="remember_app_bounds">Remember app window positions</string>
+    <string name="remember_app_bounds_desc">For FloatDeck Shizuku windows on this device.</string>
+    <string name="remember_web_bounds">Remember web window size and position</string>
+    <string name="background_info">Minimized FloatDeck windows stay open while the service is running. Android or the other app may still pause or stop background activity; windows cannot be restored after a force stop or process death.</string>
+
     <!-- Overlay -->
+    <string name="panel_open_windows">Open FloatDeck windows</string>
+    <string name="panel_minimize_all">Minimize all</string>
+    <string name="panel_restore_all">Restore all</string>
+    <string name="panel_close_all">Close all windows</string>
+    <string name="panel_close_all_confirm">Close all FloatDeck windows? Unsaved page or app data may be lost.</string>
+    <string name="panel_minimized">Minimized</string>
     <string name="panel_title">Quick launch</string>
     <string name="panel_manage">Open FloatDeck</string>
     <string name="action_close">Close</string>

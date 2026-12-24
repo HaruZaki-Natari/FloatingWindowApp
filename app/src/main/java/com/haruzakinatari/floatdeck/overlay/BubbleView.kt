@@ -11,6 +11,8 @@ import android.graphics.Shader
 import android.view.View
 import androidx.compose.ui.graphics.toArgb
 import com.haruzakinatari.floatdeck.R
+import com.haruzakinatari.floatdeck.data.BubbleStyle
+import com.haruzakinatari.floatdeck.data.MascotStyle
 import com.haruzakinatari.floatdeck.ui.theme.DeckColors
 
 /**
@@ -31,6 +33,10 @@ internal class BubbleView(context: Context, private val appIcon: Bitmap? = null)
     /** Room around the circle for its drop shadow. */
     val shadowInset: Int = context.dp(8)
     val viewSize: Int get() = diameter + shadowInset * 2
+
+    var style: BubbleStyle = BubbleStyle.CLASSIC
+        set(value) { field = value; invalidate() }
+    private val mascotPainter = MascotPainter()
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val plate = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -77,9 +83,15 @@ internal class BubbleView(context: Context, private val appIcon: Bitmap? = null)
         canvas.drawCircle(c, c, radius, fill)
         if (appIcon == null) {
             canvas.drawCircle(c, c, radius - context.dpF(1f), highlight)
-            val half = (diameter * 0.26f).toInt()
-            glyph.setBounds((c - half).toInt(), (c - half).toInt(), (c + half).toInt(), (c + half).toInt())
-            glyph.draw(canvas)
+            if (style == BubbleStyle.CLASSIC) {
+                val half = (diameter * 0.26f).toInt()
+                glyph.setBounds((c - half).toInt(), (c - half).toInt(), (c + half).toInt(), (c + half).toInt())
+                glyph.draw(canvas)
+            } else {
+                val mascotSize = diameter * 0.78f
+                mascotPainter.draw(canvas, c - mascotSize / 2, c - mascotSize / 2, mascotSize,
+                    if (style == BubbleStyle.CAT) MascotStyle.CAT else MascotStyle.BUNNY, 0f)
+            }
         } else {
             canvas.drawCircle(c, c, radius - context.dpF(2.5f), plate)
             val half = diameter * 0.31f

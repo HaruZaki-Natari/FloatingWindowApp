@@ -7,8 +7,15 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- The gallery and the floating file picker. -->
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
 
     <!-- Needed to list launchable apps and to detect Shizuku (Android 11+ package visibility). -->
     <queries>
@@ -59,6 +66,32 @@
             android:name=".integration.OpenBubbleActivity"
             android:excludeFromRecents="true"
             android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/Theme.FloatDeck.Invisible" />
+
+        <activity
+            android:name=".overlay.FilePickerActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.FloatDeck.Invisible" />
+
+        <activity
+            android:name=".translation.ScreenTranslateActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.FloatDeck.Invisible" />
+
+        <service
+            android:name=".translation.ScreenTranslateService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+
+        <!-- Invisible gate that asks for photo access, then opens the gallery or the picker. -->
+        <activity
+            android:name=".integration.MediaGateActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
             android:taskAffinity=""
             android:theme="@style/Theme.FloatDeck.Invisible" />
 

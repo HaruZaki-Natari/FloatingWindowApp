@@ -11,6 +11,7 @@ import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import com.haruzakinatari.floatdeck.R
 import com.haruzakinatari.floatdeck.data.BubblePosition
+import com.haruzakinatari.floatdeck.data.BubbleLongPress
 import com.haruzakinatari.floatdeck.data.SettingsStore
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -21,6 +22,7 @@ internal class BubbleController(
     private val windowManager: WindowManager,
     private val settings: SettingsStore,
     private val onClick: () -> Unit,
+    private val onTranslate: () -> Unit,
     private val onDismiss: () -> Unit,
 ) {
     private val view = BubbleView(context)
@@ -49,6 +51,7 @@ internal class BubbleController(
     fun show() {
         if (attached) return
         applySize()
+        view.style = settings.current.bubbleStyle
         val screen = windowManager.screenInfo(context)
         placedOn = screen
         val position = settings.bubblePosition
@@ -59,20 +62,7 @@ internal class BubbleController(
             wake()
             onClick()
         }
-        view.setOnTouchListener(
-            DragListener(
-                context,
-                onStart = {
-                    snapAnimator?.cancel()
-                    wake()
-                    startX = params.x
-                    startY = params.y
-                    view.animate().scaleX(0.92f).scaleY(0.92f).setDuration(90).start()
-                },
-                onDrag = ::drag,
-                onEnd = ::release,
-            ),
-        )
+        installTouchListener()
         view.scaleX = 0.4f
         view.scaleY = 0.4f
         view.alpha = 0f
@@ -85,6 +75,30 @@ internal class BubbleController(
         view.animate().alpha(1f).scaleX(1f).scaleY(1f)
             .setDuration(280).setInterpolator(OvershootInterpolator(2f)).start()
         scheduleFade()
+    }
+
+    private fun installTouchListener() {
+        view.setOnTouchListener(
+            DragListener(
+                context,
+                onStart = {
+                    snapAnimator?.cancel()
+                    wake()
+                    startX = params.x
+                    startY = params.y
+                    view.animate().scaleX(0.92f).scaleY(0.92f).setDuration(90).start()
+                },
+                onDrag = ::drag,
+                onEnd = ::release,
+                onLongPress = if (settings.current.bubbleLongPress == BubbleLongPress.TRANSLATE) {
+                    {
+                        view.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
+                        scheduleFade()
+                        onTranslate()
+                    }
+                } else null,
+            ),
+        )
     }
 
     fun remove() {
@@ -107,10 +121,20 @@ internal class BubbleController(
         windowManager.addView(view, params)
     }
 
+    fun setPickerHidden(hidden: Boolean) {
+        if (!attached) return
+        params.alpha = if (hidden) 0f else 1f
+        params.flags = if (hidden) params.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            else params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        update()
+    }
+
     fun restyle() = view.restyle()
 
     fun applySettings() {
         applySize()
+        view.style = settings.current.bubbleStyle
+        installTouchListener()
         if (attached) {
             val screen = windowManager.screenInfo(context)
             params.x = edgeX(settings.bubblePosition.onRight, screen)

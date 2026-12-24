@@ -31,6 +31,7 @@ import com.haruzakinatari.floatdeck.engine.AppBubbles
 import com.haruzakinatari.floatdeck.engine.WindowGeometry
 import com.haruzakinatari.floatdeck.shell.RootTask
 import com.haruzakinatari.floatdeck.ui.theme.DeckColors
+import com.haruzakinatari.floatdeck.ui.OpenWindow
 import com.haruzakinatari.floatdeck.floatDeck
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -55,6 +56,7 @@ class FloatingService : Service() {
     private lateinit var windowManager: WindowManager
 
     private var bubble: BubbleController? = null
+    private var mascot: MascotController? = null
     private var panel: PanelController? = null
 
     /** Floating windows by [OverlayFrame.key], in z-order (last is on top). */
@@ -66,6 +68,13 @@ class FloatingService : Service() {
     private val screenPokes = Channel<Unit>(Channel.CONFLATED)
 
     private val appWindows get() = windows.values.filterIsInstance<FloatingWindow>()
+
+    private val pickerState: (Boolean) -> Unit = { hidden ->
+        if (hidden) panel?.remove()
+        windows.values.toList().forEach { it.setPickerHidden(hidden) }
+        bubble?.setPickerHidden(hidden)
+        mascot?.setPickerHidden(hidden)
+    }
 
     private val serviceLost: () -> Unit = {
         if (appWindows.isNotEmpty()) {
@@ -98,7 +107,10 @@ class FloatingService : Service() {
         }
 
         override fun onBoundsChosen(window: OverlayFrame, bounds: Bounds) {
-            if (window is WebWindow) floatDeck.settings.webBounds = bounds
+            if (window is WebWindow && floatDeck.settings.current.rememberWebBounds) floatDeck.settings.webBounds = bounds
+            if (window is FloatingWindow && floatDeck.settings.current.rememberAppBounds) {
+                floatDeck.settings.saveAppWindowBounds(window.key, bounds)
+            }
         }
     }
 
@@ -110,6 +122,7 @@ class FloatingService : Service() {
         overlayContext = createOverlayContext()
         windowManager = overlayContext.getSystemService(WindowManager::class.java)
         floatDeck.shizuku.onServiceLost = serviceLost
+        FilePickerBroker.onPickerState = pickerState
         // Loading the web engine takes the longest part of opening the first web window, so do it
         // before one is asked for, but after whatever started the service.
         handler.postDelayed({ runCatching { WebSettings.getDefaultUserAgent(overlayContext) } }, WARM_UP_MS)
@@ -126,9 +139,12 @@ class FloatingService : Service() {
         when (intent?.action) {
             ACTION_OPEN -> intent.getStringExtra(EXTRA_APP)?.let { openFloatingWindow(it) }
             ACTION_WEB -> intent.getStringExtra(EXTRA_URL)?.let { openWebWindow(it) }
+            ACTION_MEDIA_PICK -> pickMedia()
+            ACTION_GALLERY -> openGalleryWindow()
+            ACTION_PICK -> openFilePickerWindow(intent.getStringArrayExtra(EXTRA_ACCEPT))
             ACTION_SHOW_PANEL -> showPanel()
             ACTION_STOP -> {
-                floatDeck.settings.update { it.copy(bubbleEnabled = false) }
+                floatDeck.settings.update { it.copy(bubbleEnabled = false, mascotEnabled = false) }
                 panel?.remove()
                 closeAllWindows()
                 AppBubbles.cancelAll(this)
@@ -136,6 +152,7 @@ class FloatingService : Service() {
         }
         syncTheme()
         syncBubble()
+        syncMascot()
         stopIfIdle()
         return START_STICKY
     }
@@ -150,6 +167,7 @@ class FloatingService : Service() {
     /** Fits the bubble and windows to the screen. Does nothing while the screen keeps its shape. */
     private fun adaptToScreen() {
         bubble?.onScreenChanged()
+        mascot?.onScreenChanged()
         windows.values.forEach { it.onScreenChanged() }
     }
 
@@ -161,6 +179,9 @@ class FloatingService : Service() {
         windows.clear()
         bubble?.remove()
         bubble = null
+        mascot?.remove()
+        mascot = null
+        if (FilePickerBroker.onPickerState === pickerState) FilePickerBroker.onPickerState = null
         if (floatDeck.shizuku.onServiceLost === serviceLost) floatDeck.shizuku.onServiceLost = null
         scope.cancel()
         super.onDestroy()
@@ -173,10 +194,14 @@ class FloatingService : Service() {
         bubble?.restyle()
     }
 
+    /** The Media shortcut opens the gallery of every photo and video instead of a picker dialog. */
+    private fun pickMedia() = openGalleryWindow()
+
     private fun openWebWindow(url: String) {
         val site = WebAddress.siteOf(url)
-        val key = "web:$site"
-        val shortcut = WebShortcut.forSite(site)
+        val isBrowser = url == WebShortcut.BROWSER.url
+        val key = if (isBrowser) "browser" else "web:$site"
+        val shortcut = if (isBrowser) WebShortcut.BROWSER else WebShortcut.forSite(site)
         (windows[key] as? WebWindow)?.let { existing ->
             existing.restore()
             existing.bringToFront()
@@ -207,7 +232,7 @@ class FloatingService : Service() {
         val screen = windowManager.screenInfo(overlayContext)
         val step = overlayContext.dp(26)
         val index = windows.size
-        val remembered = floatDeck.settings.webBounds
+        val remembered = (if (floatDeck.settings.current.rememberWebBounds) floatDeck.settings.webBounds else null)
             ?: return WindowGeometry.defaultBounds(
                 screenWidth = screen.width,
                 screenHeight = screen.height,
@@ -222,6 +247,57 @@ class FloatingService : Service() {
         )
         val shifted = Bounds(remembered.x + index * step, remembered.y + index * step, width, height)
         return WindowGeometry.fitOnScreen(shifted, screen.width, screen.height - screen.bottomInset, screen.topInset)
+    }
+
+    /** Every photo and video on the phone, newest first. Needs only "Display over other apps". */
+    private fun openGalleryWindow() {
+        (windows[GalleryWindow.KEY] as? GalleryWindow)?.let { existing ->
+            existing.restore()
+            existing.bringToFront()
+            return
+        }
+        if (windows.size >= MAX_WINDOWS) {
+            Toast.makeText(this, R.string.toast_max_windows, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val window = GalleryWindow(overlayContext, windowManager, mediaWindowBounds(), windowHost, scope)
+        windows[GalleryWindow.KEY] = window
+        window.show()
+        raiseChrome()
+    }
+
+    /** The floating chooser for a page's file request; there is only ever one of these. */
+    private fun openFilePickerWindow(accept: Array<String>?) {
+        windows.remove(FilePickerWindow.KEY)?.dispose()
+        if (windows.size >= MAX_WINDOWS) {
+            FileChoice.cancelAny()
+            Toast.makeText(this, R.string.toast_max_windows, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val window = FilePickerWindow(
+            overlayContext,
+            windowManager,
+            mediaWindowBounds(),
+            windowHost,
+            scope,
+            accept ?: emptyArray(),
+        )
+        windows[FilePickerWindow.KEY] = window
+        window.show()
+        raiseChrome()
+    }
+
+    /** Where a gallery or picker window starts: the default size, a step from the open ones. */
+    private fun mediaWindowBounds(): Bounds {
+        val screen = windowManager.screenInfo(overlayContext)
+        return WindowGeometry.defaultBounds(
+            screenWidth = screen.width,
+            screenHeight = screen.height,
+            widthFraction = floatDeck.settings.current.windowSize.widthFraction,
+            index = windows.size,
+            topInset = screen.topInset,
+            cascadeStep = overlayContext.dp(26),
+        )
     }
 
     private fun syncBubble() {
@@ -241,6 +317,7 @@ class FloatingService : Service() {
             windowManager,
             floatDeck.settings,
             onClick = ::togglePanel,
+            onTranslate = { openWebWindow(WebShortcut.TRANSLATE.url) },
             onDismiss = {
                 floatDeck.settings.update { it.copy(bubbleEnabled = false) }
                 handler.post {
@@ -251,6 +328,17 @@ class FloatingService : Service() {
         ).also { it.show() }
     }
 
+    private fun syncMascot() {
+        if (!floatDeck.settings.current.mascotEnabled) {
+            mascot?.remove()
+            mascot = null
+            return
+        }
+        val existing = mascot
+        if (existing != null) existing.applySettings()
+        else mascot = MascotController(overlayContext, windowManager, floatDeck.settings, ::togglePanel).also { it.show() }
+    }
+
     private fun togglePanel() {
         val open = panel
         if (open != null) open.dismiss() else showPanel()
@@ -258,10 +346,18 @@ class FloatingService : Service() {
 
     private fun showPanel() {
         if (panel != null) return
-        panel = PanelController(overlayContext, windowManager, floatDeck) {
-            panel = null
-            handler.post(::stopIfIdle)
-        }.also { it.show() }
+        panel = PanelController(
+            overlayContext, windowManager, floatDeck,
+            openWindows = windows.values.map { OpenWindow(it.key, it.displayName, it.minimized) },
+            onOpenWindow = { key -> windows[key]?.let { it.restore(); it.bringToFront() } },
+            onMinimizeAll = { windows.values.toList().forEach { it.minimize() } },
+            onRestoreAll = { windows.values.toList().forEach { it.restore() } },
+            onCloseAll = ::closeAllWindows,
+            onClosed = {
+                panel = null
+                handler.post(::stopIfIdle)
+            },
+        ).also { it.show() }
     }
 
     private fun openFloatingWindow(key: String) {
@@ -284,14 +380,24 @@ class FloatingService : Service() {
             }
             val settings = floatDeck.settings.current
             val screen = windowManager.screenInfo(overlayContext)
-            val bounds = WindowGeometry.defaultBounds(
-                screenWidth = screen.width,
-                screenHeight = screen.height,
-                widthFraction = settings.windowSize.widthFraction,
-                index = windows.size,
-                topInset = screen.topInset,
-                cascadeStep = overlayContext.dp(26),
-            )
+            val saved = if (settings.rememberAppBounds) floatDeck.settings.appWindowBounds(app.packageName) else null
+            val bounds = if (saved == null) {
+                WindowGeometry.defaultBounds(
+                    screenWidth = screen.width,
+                    screenHeight = screen.height,
+                    widthFraction = settings.windowSize.widthFraction,
+                    index = windows.size,
+                    topInset = screen.topInset,
+                    cascadeStep = overlayContext.dp(26),
+                )
+            } else {
+                val (width, height) = WindowGeometry.clampSize(
+                    saved.width, saved.height, screen.width, screen.height,
+                    overlayContext.dp(200), overlayContext.dp(260), screen.topInset,
+                )
+                WindowGeometry.fitOnScreen(saved.copy(width = width, height = height),
+                    screen.width, screen.height - screen.bottomInset, screen.topInset)
+            }
             val window = FloatingWindow(
                 overlayContext,
                 windowManager,
@@ -350,6 +456,7 @@ class FloatingService : Service() {
     private fun raiseChrome() {
         windows.values.forEach { it.raiseChip() }
         bubble?.raise()
+        mascot?.raise()
     }
 
     private fun closeAllWindows() {
@@ -357,7 +464,7 @@ class FloatingService : Service() {
     }
 
     private fun stopIfIdle() {
-        val idle = !floatDeck.settings.current.bubbleEnabled &&
+        val idle = !floatDeck.settings.current.bubbleEnabled && !floatDeck.settings.current.mascotEnabled &&
             windows.isEmpty() && panel == null && pendingOpens == 0
         if (idle) stopSelf(latestStartId)
     }
@@ -409,8 +516,12 @@ class FloatingService : Service() {
         private const val ACTION_SHOW_PANEL = "com.haruzakinatari.floatdeck.action.SHOW_PANEL"
         private const val ACTION_STOP = "com.haruzakinatari.floatdeck.action.STOP"
         private const val ACTION_WEB = "com.haruzakinatari.floatdeck.action.WEB"
+        private const val ACTION_MEDIA_PICK = "com.haruzakinatari.floatdeck.action.MEDIA_PICK"
+        private const val ACTION_GALLERY = "com.haruzakinatari.floatdeck.action.GALLERY"
+        private const val ACTION_PICK = "com.haruzakinatari.floatdeck.action.PICK"
         private const val EXTRA_APP = "app"
         private const val EXTRA_URL = "url"
+        private const val EXTRA_ACCEPT = "accept"
         private const val NOTIFICATION_ID = 1
         private const val MAX_WINDOWS = 4
         private const val SCREEN_POLL_MS = 1000L
@@ -422,7 +533,7 @@ class FloatingService : Service() {
 
         /** Applies the current settings: shows, updates or removes the bubble. */
         fun sync(context: Context) {
-            if (!isRunning && !context.floatDeck.settings.current.bubbleEnabled) return
+            if (!isRunning && !context.floatDeck.settings.current.bubbleEnabled && !context.floatDeck.settings.current.mascotEnabled) return
             start(context, Intent(context, FloatingService::class.java).setAction(ACTION_SYNC))
         }
 
@@ -432,7 +543,23 @@ class FloatingService : Service() {
 
         /** Opens [url] in a web window; needs only "Display over other apps". */
         fun openWeb(context: Context, url: String) {
-            start(context, Intent(context, FloatingService::class.java).setAction(ACTION_WEB).putExtra(EXTRA_URL, url))
+            val action = if (url == WebShortcut.MEDIA.url) ACTION_MEDIA_PICK else ACTION_WEB
+            start(context, Intent(context, FloatingService::class.java).setAction(action).putExtra(EXTRA_URL, url))
+        }
+
+        /** Opens the gallery window with every photo and video on the phone. */
+        fun openGallery(context: Context) {
+            start(context, Intent(context, FloatingService::class.java).setAction(ACTION_GALLERY))
+        }
+
+        /** Opens the floating file picker; the page's upload callback is already in FileChoice. */
+        fun openFilePick(context: Context, accept: Array<String>?) {
+            start(
+                context,
+                Intent(context, FloatingService::class.java)
+                    .setAction(ACTION_PICK)
+                    .putExtra(EXTRA_ACCEPT, accept),
+            )
         }
 
         private fun start(context: Context, intent: Intent) {

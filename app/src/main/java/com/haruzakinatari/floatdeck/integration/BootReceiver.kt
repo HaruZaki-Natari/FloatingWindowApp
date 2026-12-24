@@ -19,10 +19,10 @@ class BootReceiver : BroadcastReceiver() {
             "${intent.action}: start after reboot=${settings.current.startOnBoot}, bubble=${settings.current.bubbleEnabled}",
         )
         if (booted && !settings.current.startOnBoot) {
-            settings.update { it.copy(bubbleEnabled = false) }
+            settings.update { it.copy(bubbleEnabled = false, mascotEnabled = false) }
             return
         }
-        if (settings.current.bubbleEnabled && Settings.canDrawOverlays(context)) {
+        if ((settings.current.bubbleEnabled || settings.current.mascotEnabled) && Settings.canDrawOverlays(context)) {
             FloatingService.sync(context)
         }
     }
