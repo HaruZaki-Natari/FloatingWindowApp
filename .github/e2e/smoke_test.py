@@ -392,6 +392,43 @@ def open_from_list(package):
     tap_node(scroll_until(f"app:{package}"))
 
 
+def panel_bounds():
+    card = find("panel")
+    return None if card is None else bounds_of(card)
+
+
+def panel_scroll_until(resource_id, attempts=6):
+    """Scroll the panel's grid. Swipes must start inside the card: a drag that
+    begins on the dimmed backdrop is swallowed by the backdrop's gesture handler
+    and never reaches the grid."""
+    bounds = panel_bounds()
+    if bounds is None:
+        return None
+    left, top, right, bottom = bounds
+    x = (left + right) // 2
+    for _ in range(attempts):
+        node = find(resource_id)
+        if node is not None:
+            return node
+        swipe(x, top + (bottom - top) * 3 // 4, x, top + (bottom - top) * 3 // 10, 300)
+        time.sleep(1.2)
+    return None
+
+
+def panel_search_field():
+    """The panel's own search box, not the home screen's behind the overlay."""
+    bounds = panel_bounds()
+    if bounds is None:
+        return None
+    left, top, right, bottom = bounds
+    for node in display_nodes().get(0, []):
+        if matches(node, resource_id="search"):
+            nl, nt, nr, nb = bounds_of(node)
+            if nl >= left and nr <= right and nt >= top and nb <= bottom:
+                return node
+    return None
+
+
 def open_from_panel(package):
     bubble = frame_of("FloatDeck:bubble")
     if bubble is None:
@@ -400,14 +437,18 @@ def open_from_panel(package):
     if wait_node("panel", timeout=10) is None:
         raise RuntimeError("panel did not open")
     time.sleep(1)
-    node = find(f"panel-app:{package}")
+    # The grid only exposes the tiles on screen, so look the way a person does: scroll first.
+    node = find(f"panel-app:{package}") or panel_scroll_until(f"panel-app:{package}")
     if node is None:
-        tap_node(find("search"))
+        search = panel_search_field()
+        if search is None:
+            raise RuntimeError(f"{package} is not in the panel")
+        tap_node(search)
         time.sleep(0.8)
         shell(f"input text {LABELS[package]}")
         time.sleep(1.5)
         hide_keyboard()
-        node = find(f"panel-app:{package}")
+        node = find(f"panel-app:{package}") or panel_scroll_until(f"panel-app:{package}")
     screenshot("panel")
     if node is None:
         raise RuntimeError(f"{package} is not in the panel")
@@ -869,9 +910,23 @@ def system_engine():
     shell("settings put global enable_freeform_support 1")
     shell("settings put global force_resizable_activities 1")
     open_app()
-    tap_when_visible("settings")
-    time.sleep(1.5)
-    tap_node(scroll_until("start-on-boot"))
+    # The settings tap can land while the home screen is still settling; confirm the
+    # screen before hunting the toggle, and retry the navigation when it is missing.
+    node = None
+    for attempt in range(3):
+        tap_when_visible("settings")
+        time.sleep(2)
+        if wait_node("settings-screen", timeout=6) is not None:
+            node = wait_node("start-on-boot", timeout=5)
+            if node is None:
+                node = scroll_until("start-on-boot", attempts=10)
+            if node is not None:
+                break
+        key("KEYCODE_BACK")
+        time.sleep(1)
+        open_app()
+        time.sleep(1)
+    tap_node(node)
     time.sleep(1.5)
     switch = find("start-on-boot")
     record("start after reboot can be switched on", switch is not None and switch.get("checked") == "true",
@@ -907,12 +962,32 @@ def system_engine():
     record("bubble comes back after a reboot", back, f"waited {time.time() - since:.0f}s{note}")
     open_app()
     screenshot("after-reboot-home")
-    tap_when_visible("settings")
-    time.sleep(1)
-    tap_when_visible("engine-link")
-    time.sleep(1.5)
-    screenshot("engine-shizuku-not-running")
-    tap_node(scroll_until("engine-system"))
+    # A cold boot can drop a tap that lands mid-animation. Verify each screen before
+    # searching it, and walk the navigation again when one is missing.
+    node = None
+    for attempt in range(3):
+        # Shizuku's wireless-debugging question can arrive after the bubble is already
+        # back and sits over the settings tap.
+        if any("WifiDebuggingActivity" in c for items in activities().values() for c in items):
+            key("KEYCODE_BACK")
+            time.sleep(1.5)
+        tap_when_visible("settings")
+        time.sleep(1.5)
+        tap_when_visible("engine-link")
+        time.sleep(2)
+        if attempt == 0:
+            screenshot("engine-shizuku-not-running")
+        if wait_node("engine-screen", timeout=6) is not None:
+            node = wait_node("engine-system", timeout=4)
+            if node is None:
+                node = scroll_until("engine-system", attempts=8)
+            if node is not None:
+                break
+        key("KEYCODE_BACK")
+        time.sleep(1)
+        open_app()
+        time.sleep(1)
+    tap_node(node)
     time.sleep(1)
     screenshot("engine-system-selected")
     open_from_list(CLOCK)
