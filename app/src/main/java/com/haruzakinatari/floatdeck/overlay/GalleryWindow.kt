@@ -4,10 +4,11 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.MediaController
 import android.widget.TextView
 import android.widget.VideoView
@@ -41,11 +42,54 @@ internal class GalleryWindow(
 
     private val grid = MediaTiles.grid(context, ::openTile)
     private val empty = TextView(context)
-    private val viewer = FrameLayout(context)
     private var video: VideoView? = null
     private var controller: MediaController? = null
+    /** The grid as it was last shown, so a swipe in the viewer knows its neighbours. */
+    private var tiles: List<MediaTile> = emptyList()
+    /** The photo on screen, found by identity in [tiles] at swipe time so a refreshed grid cannot stale it. */
+    private var current: MediaTile? = null
     private var normalBounds: Bounds? = null
     private var focusable = false
+
+    /** Horizontal drags over the open photo are claimed for stepping, pager style. */
+    private var dragX = 0f
+    private var dragY = 0f
+    private var dragging = false
+
+    private val viewer = object : FrameLayout(context) {
+        override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    dragX = event.x
+                    dragY = event.y
+                    dragging = false
+                }
+                MotionEvent.ACTION_MOVE -> if (!dragging && event.pointerCount == 1) {
+                    val dx = kotlin.math.abs(event.x - dragX)
+                    val dy = kotlin.math.abs(event.y - dragY)
+                    if (dx > ViewConfiguration.get(context).scaledTouchSlop && dx > dy * 2) {
+                        dragging = true
+                    }
+                }
+            }
+            return dragging
+        }
+
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_UP -> {
+                    val dx = event.x - dragX
+                    val wasDragging = dragging
+                    dragging = false
+                    if (wasDragging && kotlin.math.abs(dx) > ViewConfiguration.get(context).scaledTouchSlop * 2) {
+                        step(if (dx < 0f) 1 else -1)
+                    }
+                }
+                MotionEvent.ACTION_CANCEL -> dragging = false
+            }
+            return true
+        }
+    }
 
     init {
         root.onTouchStart = { event ->
@@ -80,9 +124,10 @@ internal class GalleryWindow(
 
     override fun onShown() {
         scope.launch {
-            val tiles = withContext(Dispatchers.IO) { MediaTiles.queryGallery(context) }
+            val list = withContext(Dispatchers.IO) { MediaTiles.queryGallery(context) }
             if (closed) return@launch
-            (grid.adapter as MediaAdapter).submit(tiles)
+            tiles = list
+            (grid.adapter as MediaAdapter).submit(list)
         }
     }
 
@@ -114,12 +159,34 @@ internal class GalleryWindow(
     }
 
     private fun openTile(tile: MediaTile) {
+        current = tile
+        val position = tiles.indexOfFirst { it.uri == tile.uri }
+        viewer.contentDescription = "swipe-index ${position + 1}/${tiles.size}"
         when (tile.kind) {
             MediaTile.Kind.VIDEO -> openVideo(tile)
             MediaTile.Kind.IMAGE -> openImage(tile)
             MediaTile.Kind.DOCUMENT -> Unit
         }
     }
+
+    /** Steps to the next (delta 1) or previous (delta -1) photo or video, stopping at either end. */
+    private fun step(delta: Int) {
+        val list = tiles
+        val position = list.indexOfFirst { it.uri == current?.uri }
+        if (position < 0) return
+        var next = position + delta
+        while (next in list.indices) {
+            val tile = list[next]
+            if (tile.kind != MediaTile.Kind.DOCUMENT) {
+                openTile(tile)
+                return
+            }
+            next += delta
+        }
+    }
+
+    /** A horizontal flick anywhere over the viewer steps the gallery; other touches fall through. */
+
 
     private fun openVideo(tile: MediaTile) {
         hideViewer()
@@ -139,9 +206,9 @@ internal class GalleryWindow(
 
     private fun openImage(tile: MediaTile) {
         hideViewer()
-        val picture = ImageView(context)
-        picture.scaleType = ImageView.ScaleType.FIT_CENTER
+        val picture = ZoomImageView(context)
         picture.contentDescription = "viewing " + tile.name
+        picture.onSwipe = ::step
         viewer.addView(picture, FrameLayout.LayoutParams(MATCH, MATCH))
         viewer.visibility = View.VISIBLE
         scope.launch(Dispatchers.IO) {

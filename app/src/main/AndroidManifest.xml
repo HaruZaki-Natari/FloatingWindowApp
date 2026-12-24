@@ -61,6 +61,7 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
+
         <!-- Invisible step that posts an app's bubble; launcher shortcuts open it too. -->
         <activity
             android:name=".integration.OpenBubbleActivity"

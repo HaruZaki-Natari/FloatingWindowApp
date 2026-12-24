@@ -208,6 +208,25 @@ def scroll_until(resource_id, attempts=6):
     return None
 
 
+def scroll_into_view(resource_id, attempts=8):
+    """Like scroll_until, but never returns a node that sits outside the screen: a tap on
+    off-screen bounds is silently dropped."""
+    for _ in range(attempts):
+        node = find(resource_id)
+        if node is not None:
+            _, top, _, bottom = bounds_of(node)
+            if top >= 0 and bottom <= SCREEN[1]:
+                return node
+            if bottom > SCREEN[1]:
+                swipe(SCREEN[0] // 2, SCREEN[1] * 3 // 4, SCREEN[0] // 2, SCREEN[1] * 2 // 5, 300)
+            else:
+                swipe(SCREEN[0] // 2, SCREEN[1] * 2 // 5, SCREEN[0] // 2, SCREEN[1] * 3 // 4, 300)
+        else:
+            swipe(SCREEN[0] // 2, SCREEN[1] * 3 // 4, SCREEN[0] // 2, SCREEN[1] * 2 // 5, 300)
+        time.sleep(1.2)
+    return None
+
+
 # endregion
 
 # region system state
@@ -917,20 +936,35 @@ def system_engine():
         tap_when_visible("settings")
         time.sleep(2)
         if wait_node("settings-screen", timeout=6) is not None:
-            node = wait_node("start-on-boot", timeout=5)
-            if node is None:
-                node = scroll_until("start-on-boot", attempts=10)
+            node = scroll_into_view("start-on-boot")
             if node is not None:
                 break
         key("KEYCODE_BACK")
         time.sleep(1)
         open_app()
         time.sleep(1)
-    tap_node(node)
-    time.sleep(1.5)
-    switch = find("start-on-boot")
+    if node is not None:
+        # The floating bubble resting on the switch would swallow the tap.
+        bubble = frame_of("FloatDeck:bubble")
+        if bubble is not None:
+            bx, by = center(bubble)
+            swipe(bx, by, 60, SCREEN[1] // 2, 400)
+            time.sleep(1)
+        screenshot("settings-start-on-boot")
+    switch = None
+    for _ in range(4):
+        switch = scroll_into_view("start-on-boot")
+        if switch is None or switch.get("checked") == "true":
+            break
+        tap_node(switch)
+        time.sleep(1.5)
+        switch = find("start-on-boot")
+        if switch is not None and switch.get("checked") == "true":
+            break
+        time.sleep(0.5)
     record("start after reboot can be switched on", switch is not None and switch.get("checked") == "true",
-           "" if switch is None else f"checked={switch.get('checked')}")
+           "none" if switch is None else
+           f"checked={switch.get('checked')} bounds={bounds_of(switch)} bubble={frame_of('FloatDeck:bubble')}")
     adb("reboot", check=False)
     adb("wait-for-device", timeout=300)
     booted = wait_for(lambda: shell("getprop sys.boot_completed").strip() == "1", 300, 3)

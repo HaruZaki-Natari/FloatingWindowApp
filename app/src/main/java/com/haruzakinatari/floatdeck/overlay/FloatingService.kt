@@ -547,6 +547,11 @@ class FloatingService : Service() {
             start(context, Intent(context, FloatingService::class.java).setAction(action).putExtra(EXTRA_URL, url))
         }
 
+        /** Opens the quick-launch panel; needs only "Display over other apps". */
+        fun showPanel(context: Context) {
+            start(context, Intent(context, FloatingService::class.java).setAction(ACTION_SHOW_PANEL))
+        }
+
         /** Opens the gallery window with every photo and video on the phone. */
         fun openGallery(context: Context) {
             start(context, Intent(context, FloatingService::class.java).setAction(ACTION_GALLERY))

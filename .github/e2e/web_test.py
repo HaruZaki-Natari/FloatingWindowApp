@@ -36,6 +36,7 @@ PAGE = """<!doctype html><meta name="viewport" content="width=device-width,initi
 <a class="row" style="top:232px;display:block;line-height:48px" href="/second.html">Next page</a>
 <input class="row" style="top:288px" id="upload" type="file" accept=".txt" aria-label="Upload test file">
 <input class="row" style="top:344px" id="upload2" type="file" accept="image/*" aria-label="Upload image">
+<input class="row" style="top:400px" id="upload3" type="file" multiple accept="image/*" aria-label="Upload many images">
 <script>
 const report = (what) => fetch('/log?' + encodeURIComponent(what), {cache: 'no-store'});
 onpageshow = () => report('page=1 width=' + innerWidth +
@@ -52,6 +53,9 @@ document.getElementById('upload').onchange = (event) => {
 document.getElementById('upload2').onchange = (event) => {
   const file = event.target.files[0];
   if (file) report('upload2=' + file.name);
+};
+document.getElementById('upload3').onchange = (event) => {
+  report('upload3=' + event.target.files.length);
 };
 </script>"""
 SECOND = """<!doctype html><title>Second page</title><h1>Second</h1>
@@ -216,10 +220,11 @@ def tabs_and_upload():
     record("a selected document reaches the web page", bool(reported("upload=FloatDeck-upload", 20)),
            "picker item found=" + str(entry is not None))
     # A document picker that never returned would leave FloatDeck's windows hidden for every
-    # later step; back out of it so the windows come back.
+    # later step; back out of it so the windows come back. Only press Back while the picker
+    # itself has focus - lingering task entries must not send Back into the web window.
     for _ in range(3):
-        tops = [top for _, _, top in e2e.root_tasks()]
-        if not any("documentsui" in top or "photos" in top for top in tops):
+        focus = focused_window()
+        if not any(name in focus for name in ("documentsui", "photos", "permissioncontroller")):
             break
         key("KEYCODE_BACK")
         time.sleep(1)
@@ -268,6 +273,56 @@ def tabs_and_upload():
         record("the chosen image reaches the page and the window stays", False, "no chooser")
     key("KEYCODE_HOME")
     time.sleep(1)
+
+
+@e2e.step("multi-file upload")
+def multi_upload():
+    # A second image so the chooser has two tiles to tick.
+    image = os.path.join(e2e.OUT, "floatdeck-test2.png")
+    with open(image, "wb") as file:
+        file.write(base64.b64decode(TINY_PNG))
+    adb("push", image, "/sdcard/Download/floatdeck-test2.png")
+    shell("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/floatdeck-test2.png")
+    shell("content insert --uri content://media/external/images/media"
+          " --bind _display_name:s:floatdeck-test2.png --bind mime_type:s:image/png"
+          " --bind relative_path:s:Download/")
+    # The last row sits below the fold of the default window: maximize so the whole page
+    # fits, then tap the row by its page position (the way every other row is tapped).
+    tap(*title_button(1, WINDOW))
+    time.sleep(1.5)
+    tap(*page_point(424))
+    time.sleep(2)
+    chooser = wait_for(lambda: e2e.showing("FloatDeck:filepick"), 8)
+    screenshot("multi-chooser")
+    record("a multi-file request opens the floating chooser", bool(chooser))
+    if not chooser:
+        tap(*title_button(1, WINDOW))
+        time.sleep(1.5)
+        return
+    first = wait_node(desc="floatdeck-test.png", timeout=10)
+    second = wait_node(desc="floatdeck-test2.png", timeout=10)
+    if first is not None:
+        tap_node(first)
+    time.sleep(1)
+    counted = wait_node(text="Add (1)", timeout=5)
+    if second is not None:
+        tap_node(second)
+    time.sleep(1)
+    send = wait_node(text="Add (2)", timeout=5)
+    screenshot("multi-selected")
+    if send is not None:
+        tap_node(send)
+    got = reported("upload3=", 15)
+    gone = wait_for(lambda: not e2e.showing("FloatDeck:filepick"), 5)
+    record("two images reach the page from the floating chooser",
+           bool(got and counted is not None and gone),
+           str(got) + " counted=" + str(counted is not None) + " chooser_closed=" + str(gone))
+    if e2e.showing("FloatDeck:filepick"):
+        tap(*title_button(0, "FloatDeck:filepick"))
+        wait_for(lambda: not e2e.showing("FloatDeck:filepick"), 5)
+    # Put the window back to the size the later steps start from.
+    tap(*title_button(1, WINDOW))
+    time.sleep(1.5)
 
 
 @e2e.step("move and resize")
@@ -483,6 +538,11 @@ def local_image():
         gallery = wait_for(lambda: e2e.showing(gallery_title), 12)
     screenshot("gallery-window")
     tile = wait_node(desc="floatdeck-test.png", timeout=12)
+    if tile is None:
+        shell("content insert --uri content://media/external/images/media"
+              " --bind _display_name:s:floatdeck-test.png --bind mime_type:s:image/png"
+              " --bind relative_path:s:Download/")
+        tile = wait_node(desc="floatdeck-test.png", timeout=8)
     if tile is not None:
         tap_node(tile)
     # The tap shows the picture inside the gallery window itself, never a full-screen app.
@@ -513,8 +573,8 @@ def main():
     log(f"screen {e2e.SCREEN} density {e2e.DENSITY}")
     adb("logcat", "-c", check=False)
 
-    for run in (install, open_window, tabs_and_upload, move_and_resize, keyboard, controls, back_and_focus,
-                minimize_maximize, youtube, themes, close, local_image):
+    for run in (install, open_window, tabs_and_upload, multi_upload, move_and_resize, keyboard, controls,
+                back_and_focus, minimize_maximize, youtube, themes, close, local_image):
         run()
 
     logcat = adb("logcat", "-d", check=False)
