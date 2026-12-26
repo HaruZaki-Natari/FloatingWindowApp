@@ -30,7 +30,6 @@ object Launcher {
         deck.shizuku.refresh()
         return resolveEngine(
             choice = deck.settings.current.engine,
-            shizukuReady = deck.shizuku.state.value == ShizukuState.READY,
             systemSupported = SystemFreeform.isSupported(context),
             bubblesReady = AppBubbles.state(context) == BubbleState.READY,
         )

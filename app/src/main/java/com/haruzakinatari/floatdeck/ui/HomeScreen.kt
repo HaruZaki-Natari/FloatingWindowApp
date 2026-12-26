@@ -111,7 +111,6 @@ fun HomeScreen(deck: FloatDeckApp, onOpenSettings: () -> Unit, onOpenEngine: () 
 
     val engine = resolveEngine(
         choice = settings.engine,
-        shizukuReady = shizukuState == ShizukuState.READY,
         systemSupported = permissions.systemFreeform,
         bubblesReady = permissions.bubbles == BubbleState.READY,
     )

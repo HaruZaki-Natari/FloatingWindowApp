@@ -67,7 +67,7 @@ fun EngineScreen(deck: FloatDeckApp, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val settings by deck.settings.state.collectAsStateWithLifecycle()
-    val shizuku by deck.shizuku.state.collectAsStateWithLifecycle()
+    val shizuku = remember { ShizukuState.NOT_INSTALLED }
     var permissions by remember { mutableStateOf(DevicePermissions.read(context)) }
     val rebootMessage = stringResource(R.string.freeform_enabled_reboot)
 
@@ -118,7 +118,7 @@ fun EngineScreen(deck: FloatDeckApp, onBack: () -> Unit) {
         ScreenHeader(stringResource(R.string.sheet_title), onBack)
 
         val bubbles = permissions.bubbles
-        val anyReady = shizuku == ShizukuState.READY || bubbles == BubbleState.READY || permissions.systemFreeform
+        val anyReady = bubbles == BubbleState.READY || permissions.systemFreeform
         BubblesCard(
             state = bubbles,
             highlight = !anyReady && bubbles != BubbleState.UNSUPPORTED,
